@@ -664,9 +664,27 @@ struct TastingDraft: Equatable {
     /// Links a card and copies it into the snapshot, once.
     mutating func link(_ card: CoffeeCard) {
         cardID = card.id
-        let typed = coffee.trimmedName
-        coffee = TastedCoffee(card: card)
-        if coffee.trimmedName.isEmpty || coffee.name == "Untitled lot" { coffee.name = typed }
+        adopt(TastedCoffee(card: card))
+    }
+
+    /// Another coffee's details become the snapshot without losing what this
+    /// cup's card already said: a field the other leaves empty keeps its
+    /// value, and the notes on the pack stay, the other's added after them.
+    /// The link offer can come back late, on How was it?, so a Link tapped
+    /// there must not take away the notes offered under In your cup.
+    mutating func adopt(_ other: TastedCoffee) {
+        let before = coffee
+        coffee = other
+        if coffee.trimmedName.isEmpty || coffee.name == "Untitled lot" { coffee.name = before.trimmedName }
+        if coffee.roaster.trimmingCharacters(in: .whitespaces).isEmpty {
+            coffee.roaster = before.roaster
+            coffee.roasterId = before.roasterId
+        }
+        for field in [\TastedCoffee.country, \.region, \.farm, \.variety, \.process]
+        where coffee[keyPath: field].trimmingCharacters(in: .whitespaces).isEmpty {
+            coffee[keyPath: field] = before[keyPath: field]
+        }
+        coffee.tastingNotes = PackNotes.merging(before.tastingNotes, with: other.tastingNotes)
     }
 
     /// A bag read fills what is still empty and never overwrites. The notes

@@ -336,7 +336,7 @@ struct TastingCoffeeFields: View {
         case .collection(let cardID):
             if let card = store.card(id: cardID) { draft.link(card) }
         case .tastedBefore:
-            draft.coffee = suggestion.coffee
+            draft.adopt(suggestion.coffee)
         case .roaster:
             draft.coffee.roaster = suggestion.title
         }
