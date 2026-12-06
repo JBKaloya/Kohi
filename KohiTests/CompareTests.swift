@@ -8,6 +8,13 @@ struct CompareTests {
     static let round = TasteProfile(values: [.acidity: 4, .bitterness: 4, .sweetness: 8, .aroma: 6, .aftertaste: 7, .body: 7, .clarity: 5])
     static let dark = TasteProfile(values: [.acidity: 2, .bitterness: 7, .sweetness: 5, .aroma: 5, .aftertaste: 8, .body: 9, .clarity: 3])
 
+    /// A comparison prints each brew's date in its legend, so a fixture left
+    /// on `.now` draws a different image every day and the reference goes
+    /// stale the morning after it is taken. Pinned to the day these snapshots
+    /// were recorded. Noon, so the day reads the same in every timezone.
+    static let recorded = Calendar(identifier: .gregorian)
+        .date(from: DateComponents(year: 2026, month: 11, day: 18, hour: 12))!
+
     @Test func distinctCardColoursAreKept() {
         let red = OKLab.fromSRGB(0.75, 0.2, 0.15)
         let blue = OKLab.fromSRGB(0.15, 0.3, 0.7)
@@ -113,9 +120,9 @@ struct CompareViewSnapshotTests {
     @Test func threeBrewsSideBySide() {
         let card = CoffeeCard(name: "Huabal", roaster: "Dak", brewMethod: .v60)
         let brews = [
-            Brew(method: .v60, dose: 15, water: 250, seconds: 170, temperature: 93, taste: CompareTests.bright),
-            Brew(method: .v60, dose: 16, water: 250, seconds: 185, temperature: 94, taste: CompareTests.round),
-            Brew(method: .v60, dose: 15, water: 240, seconds: 160, temperature: 92, taste: CompareTests.dark),
+            Brew(date: CompareTests.recorded, method: .v60, dose: 15, water: 250, seconds: 170, temperature: 93, taste: CompareTests.bright),
+            Brew(date: CompareTests.recorded, method: .v60, dose: 16, water: 250, seconds: 185, temperature: 94, taste: CompareTests.round),
+            Brew(date: CompareTests.recorded, method: .v60, dose: 15, water: 240, seconds: 160, temperature: 92, taste: CompareTests.dark),
         ]
         let series = brews.map { CompareSeries.brew($0, on: card, ink: nil) }
         SnapshotSupport.image(of: CompareView(series: series), height: 900, named: "brews")
@@ -127,11 +134,12 @@ struct CompareViewSnapshotTests {
             roaster: "Dak",
             brewMethod: .v60,
             brews: [
-                Brew(method: .v60, dose: 15, water: 250, taste: CompareTests.bright),
-                Brew(method: .v60, dose: 15, water: 250, taste: CompareTests.round),
+                Brew(date: CompareTests.recorded, method: .v60, dose: 15, water: 250, taste: CompareTests.bright),
+                Brew(date: CompareTests.recorded, method: .v60, dose: 15, water: 250, taste: CompareTests.round),
             ]
         )
         let tasting = Tasting(
+            date: CompareTests.recorded,
             context: .out(place: Place(name: "Crible", address: "", latitude: 0, longitude: 0), placeID: nil),
             coffee: TastedCoffee(name: "Gesha Village"),
             taste: CompareTests.dark
