@@ -18,9 +18,11 @@ struct TastingDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var editing = false
+    @State private var tastingAgain = false
     @State private var confirmsDelete = false
     @State private var openedCard: CoffeeCard?
     @State private var openedPlace: PlaceGroup?
+    @State private var openedTasting: Tasting?
     @State private var deleteTrigger = 0
 
     private var tasting: Tasting? { tastings.tasting(id: tastingID) }
@@ -58,6 +60,12 @@ struct TastingDetailView: View {
                     .appEnvironment(appEnvironment)
             }
         }
+        .fullScreenCover(isPresented: $tastingAgain) {
+            if let tasting {
+                TastingFlow(draft: TastingDraft(tasteAgain: tasting))
+                    .appEnvironment(appEnvironment)
+            }
+        }
         .confirmationDialog("Delete this tasting?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 guard let tasting else { return }
@@ -74,6 +82,10 @@ struct TastingDetailView: View {
             PlaceTastingsView(place: group.place, placeID: group.placeID)
                 .appEnvironment(appEnvironment)
         }
+        .navigationDestination(item: $openedTasting) { tasting in
+            TastingDetailView(tastingID: tasting.id, opensCard: opensCard, opensPlace: opensPlace)
+                .appEnvironment(appEnvironment)
+        }
     }
 
     private func content(_ tasting: Tasting) -> some View {
@@ -82,6 +94,7 @@ struct TastingDetailView: View {
                 coffee(tasting)
                 experience(tasting)
                 evaluation(tasting)
+                otherCups(tasting)
             }
             .padding(.horizontal, 28)
             .padding(.top, 12)
@@ -123,6 +136,22 @@ struct TastingDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .touchTarget()
+            }
+            Button { tastingAgain = true } label: {
+                Text(Copy.tasteAgain).catalogueLabel()
+            }
+            .buttonStyle(.plain)
+            .touchTarget()
+        }
+    }
+
+    @ViewBuilder
+    private func otherCups(_ tasting: Tasting) -> some View {
+        let others = tastings.series(of: tasting).filter { $0.id != tasting.id }
+        if !others.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(Copy.otherCupsOfThisCoffee).catalogueLabel()
+                TastingList(tastings: others, onSelect: { openedTasting = $0 })
             }
         }
     }

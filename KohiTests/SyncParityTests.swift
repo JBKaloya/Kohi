@@ -285,6 +285,7 @@ struct SyncParityTests {
                 placeID: "crible"
             ),
             cardID: fullCard().id,
+            firstTastingID: UUID(uuidString: "FFFFFFFF-0000-0000-0000-000000000011")!,
             coffee: TastedCoffee(
                 name: "Sidra",
                 roaster: "Fève",
@@ -345,7 +346,7 @@ struct SyncParityTests {
     @Test func tastingPropertiesAreAllAccountedFor() {
         #expect(
             Self.properties(of: Self.fullTasting()) == [
-                "id", "date", "context", "cardID", "coffee", "method", "brewer",
+                "id", "date", "context", "cardID", "firstTastingID", "coffee", "method", "brewer",
                 "isBatch", "methodNote", "price", "photos", "ratingHalves", "rating", "taste",
                 "flavors", "acidity", "bitterness", "body", "note", "createdAt",
                 "updatedAt", "deletedAt",

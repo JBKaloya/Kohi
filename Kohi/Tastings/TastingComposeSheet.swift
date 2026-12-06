@@ -49,7 +49,7 @@ struct TastingComposeSheet: View {
         self.previewSuggestions = previewSuggestions
         self.requestsLocation = requestsLocation
         self.onSaved = onSaved
-        var draft = editing.map(TastingDraft.init) ?? TastingDraft()
+        var draft = editing.map { TastingDraft($0) } ?? TastingDraft()
         if editing == nil {
             draft.currency = LocalCurrency.shared.proposed
             _proposedCurrency = State(initialValue: draft.currency)
@@ -95,10 +95,7 @@ struct TastingComposeSheet: View {
                             )
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(Copy.noteToSelf).catalogueLabel()
-                                TextField("", text: $draft.note, axis: .vertical)
-                                    .font(Typography.body)
-                                    .foregroundStyle(Palette.ink)
-                                    .lineLimit(2...6)
+                                TastingNoteField(text: $draft.note, isRevisit: noteIsRevisit)
                                 DictationField(text: $draft.note, vocabulary: {
                                     CoffeeLexicon.coffees(cards: store.cards, roasters: roasters.roasters.map(\.name))
                                 })
@@ -322,6 +319,10 @@ struct TastingComposeSheet: View {
         )
     }
 
+    private var noteIsRevisit: Bool {
+        TastingRevisit.applies(to: draft, among: tastings.tastings)
+    }
+
     private var recentFlavors: [FlavorTag] {
         SensoryScored.recent(tastings.tastings.filter { $0.id != draft.id }.map(\.flavors))
     }
@@ -540,6 +541,8 @@ struct TastingDraft: Equatable {
     var taste = TasteProfile()
     var flavors: [FlavorTag] = []
     var note = ""
+    /// Set when this cup continues a coffee already tasted.
+    var firstTastingID: UUID?
 
     init() {}
 
@@ -561,6 +564,32 @@ struct TastingDraft: Equatable {
         taste = tasting.taste
         flavors = tasting.flavors
         note = tasting.note ?? ""
+        firstTastingID = tasting.firstTastingID
+    }
+
+    /// A new cup of a coffee already tasted. The place, the coffee and how it
+    /// was made come back, still editable. The score, the cup and the note
+    /// start empty: this visit is its own review.
+    init(tasteAgain source: Tasting) {
+        id = UUID()
+        date = .now
+        place = source.place
+        placeID = source.placeID
+        placeIsAutomatic = false
+        cardID = source.cardID
+        coffee = source.coffee
+        method = TastingMethod(
+            method: source.method,
+            brewer: source.brewer,
+            isBatch: source.isBatch,
+            note: source.methodNote
+        )
+        methodNote = source.methodNote ?? ""
+        if let price = source.price {
+            priceText = NSDecimalNumber(decimal: price.amount).stringValue
+            currency = price.currency
+        }
+        firstTastingID = source.seriesID
     }
 
     /// Set when the place came from the location fix rather than a tap, so a
@@ -792,6 +821,7 @@ struct TastingDraft: Equatable {
         tasting.flavors = flavors
         let trimmed = self.note.trimmingCharacters(in: .whitespacesAndNewlines)
         tasting.note = trimmed.isEmpty ? nil : trimmed
+        tasting.firstTastingID = firstTastingID
         return tasting
     }
 }

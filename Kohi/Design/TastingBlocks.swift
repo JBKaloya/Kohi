@@ -197,6 +197,7 @@ struct FlavorsBlock: View {
 
 /// The notes you tasted, one per row, each with how strong it was if you
 /// want to say: tap or slide along five steps, tap the active one to clear.
+/// Any row can be taken out, whoever put it there.
 struct FlavorIntensityList: View {
     @Binding var selection: [FlavorTag]
 
@@ -206,6 +207,8 @@ struct FlavorIntensityList: View {
                 ForEach(selection) { tag in
                     IntensityRow(tag: tag) { level in
                         selection.setIntensity(level, of: tag.id)
+                    } remove: {
+                        withAnimation(Motion.quick) { selection.removeFlavor(tag.id) }
                     }
                 }
             }
@@ -213,18 +216,26 @@ struct FlavorIntensityList: View {
     }
 }
 
+nonisolated extension [FlavorTag] {
+    mutating func removeFlavor(_ id: String) {
+        removeAll { $0.id == id }
+    }
+}
+
 private struct IntensityRow: View {
     let tag: FlavorTag
     let set: (Int?) -> Void
+    let remove: () -> Void
 
     @State private var width: CGFloat = 0
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Text(tag.displayName)
                 .font(Typography.value)
                 .foregroundStyle(Palette.ink)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) {
                 ForEach(Array(FlavorTag.intensities), id: \.self) { level in
@@ -235,7 +246,7 @@ private struct IntensityRow: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
-            .frame(width: 130)
+            .frame(width: 110)
             .contentShape(Rectangle())
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .gesture(slide.exclusively(before: tap))
@@ -243,11 +254,19 @@ private struct IntensityRow: View {
                 .font(Typography.tag)
                 .foregroundStyle(tag.intensity == nil ? Palette.inkMuted : Palette.ink)
                 .lineLimit(1)
-                .frame(width: 78, alignment: .leading)
+                .frame(width: 72, alignment: .leading)
+            Button(action: remove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Palette.inkMuted)
+            }
+            .buttonStyle(.plain)
+            .touchTarget()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tag.displayName)
         .accessibilityValue(tag.intensity.map(FlavorTag.intensityLabel) ?? Copy.intensityNotSet)
+        .accessibilityAction(named: Copy.removeNamed(tag.displayName), remove)
         .accessibilityAdjustableAction { direction in
             let current = tag.intensity ?? 0
             switch direction {

@@ -15,6 +15,9 @@ nonisolated struct Tasting: Identifiable, Codable, Hashable, Sendable {
     var context: Context
     /// The card this coffee is on, when it is. Navigational only.
     var cardID: UUID?
+    /// The first review of this coffee, when this cup is a later one.
+    /// A third cup copies that same id, so the series is never a chain.
+    var firstTastingID: UUID?
     var coffee: TastedCoffee
     var method: BrewMethod?
     var brewer: BrewerType?
@@ -57,6 +60,7 @@ nonisolated struct Tasting: Identifiable, Codable, Hashable, Sendable {
         date: Date = .now,
         context: Context,
         cardID: UUID? = nil,
+        firstTastingID: UUID? = nil,
         coffee: TastedCoffee = TastedCoffee(),
         method: BrewMethod? = nil,
         brewer: BrewerType? = nil,
@@ -80,6 +84,7 @@ nonisolated struct Tasting: Identifiable, Codable, Hashable, Sendable {
         self.date = date
         self.context = context
         self.cardID = cardID
+        self.firstTastingID = firstTastingID
         self.coffee = coffee
         self.method = method
         self.brewer = brewer
@@ -111,6 +116,9 @@ nonisolated struct Tasting: Identifiable, Codable, Hashable, Sendable {
         if case .out(_, let placeID) = context { return placeID }
         return nil
     }
+
+    /// The first review of this series: this tasting, unless it continues another.
+    var seriesID: UUID { firstTastingID ?? id }
 
     var isDeleted: Bool { deletedAt != nil }
 
@@ -148,6 +156,7 @@ nonisolated extension Tasting {
         date = try c.decodeIfPresent(Date.self, forKey: .date) ?? .now
         context = try c.decode(Context.self, forKey: .context)
         cardID = try c.decodeIfPresent(UUID.self, forKey: .cardID)
+        firstTastingID = try c.decodeIfPresent(UUID.self, forKey: .firstTastingID)
         coffee = try c.decodeIfPresent(TastedCoffee.self, forKey: .coffee) ?? TastedCoffee()
         method = try? c.decodeIfPresent(BrewMethod.self, forKey: .method)
         brewer = try? c.decodeIfPresent(BrewerType.self, forKey: .brewer)

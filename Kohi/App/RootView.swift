@@ -42,7 +42,9 @@ struct RootView: View {
     @State private var duplicateKept = false
     /// A card the grid should open, after a scan recognised it.
     @State private var cardToOpen: CoffeeCard?
-    @State private var isIngesting = false
+    /// A scan that filed itself without the form, offered Undo and Edit.
+    @State private var filedCard: CoffeeCard?
+    @State private var scanFailed = false
     @State private var pendingVoiceNote: BrewVoiceNote.Pending?
     @State private var recoveredTranscript: String?
     @State private var showBrewDraft = false
@@ -72,6 +74,7 @@ struct RootView: View {
     #if DEBUG
     @State private var reproSteps = false
     @State private var reproFlow: BrewSession?
+    @State private var reproCompare: [CompareSeries]?
     #endif
 
     var body: some View {
@@ -80,9 +83,10 @@ struct RootView: View {
                 scanPurpose = purpose
                 isScanning = true
             },
-            isIngesting: isIngesting,
             openCard: $cardToOpen,
-            cupScan: $cupScan
+            cupScan: $cupScan,
+            filedCard: $filedCard,
+            scanFailed: $scanFailed
         )
             .appEnvironment(env)
             .toggleStyle(.liquid)
@@ -96,7 +100,6 @@ struct RootView: View {
                         if case .cup(let place) = scanPurpose {
                             pendingCup = CupScan(place: place, scan: scan)
                         } else {
-                            isIngesting = true
                             Task { await ingest(scan) }
                         }
                     },
@@ -108,7 +111,7 @@ struct RootView: View {
                 guard !isScanning else { return }
                 presentDraftIfReady()
             }
-            .sheet(item: $draftScan) { pending in
+            .sheet(item: $draftScan, onDismiss: { store.dissolveForming() }) { pending in
                 draftSheet(pending)
             }
             .sheet(item: $duplicate, onDismiss: discardAbandonedDuplicate) { offer in
@@ -131,6 +134,15 @@ struct RootView: View {
             )) {
                 if let reproFlow {
                     BrewFlowHost(session: reproFlow, onDismiss: { self.reproFlow = nil })
+                        .appEnvironment(env)
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { reproCompare != nil },
+                set: { if !$0 { reproCompare = nil } }
+            )) {
+                if let reproCompare {
+                    CompareView(series: reproCompare)
                         .appEnvironment(env)
                 }
             }
@@ -179,6 +191,16 @@ struct RootView: View {
                     )
                 default:
                     break
+                }
+                if DebugHooks.askDictateRepro {
+                    let card = store.cards.first { $0.brews.count >= 3 } ?? CoffeeCard(name: "Repro")
+                    let brews = card.brews.count >= 3 ? Array(card.brews.prefix(3)) : [
+                        Brew(method: .v60, dose: 15, water: 250, seconds: 180, temperature: 93),
+                        Brew(method: .v60, dose: 16, water: 250, seconds: 195, temperature: 94),
+                        Brew(method: .v60, dose: 15, water: 240, seconds: 165, temperature: 92),
+                    ]
+                    try? await Task.sleep(for: .milliseconds(700))
+                    reproCompare = brews.map { CompareSeries.brew($0, on: card, ink: nil) }
                 }
                 if DebugHooks.autoScans, let captured = DebugHooks.sampleCapture() {
                     try? await Task.sleep(for: .milliseconds(700))
@@ -298,29 +320,52 @@ struct RootView: View {
         return CardEditSheet(
             card: pending.card,
             isNew: true,
-            // The local read already ran. What remains is the barcode, the
-            // label link and, when that read is weak, vision.
-            extract: {
+            read: pending.read,
+            // Only a scan that skipped the grid's read gets here unread. What
+            // remains is the barcode, the label link and, when weak, vision.
+            extract: pending.read != nil ? nil : {
                 await ScanPipeline.fields(of: pending, visionAllowed: visionAllowed, events: events)
             },
-            onSave: { saved in
-                store.markLanding(saved)
-                store.add(saved)
-                setupFlow.noteFirstScanSaved()
-                let library = stamps
-                Task {
-                    await InkStampPipeline.backfill(
-                        cardID: saved.id,
-                        library: library,
-                        roasterName: saved.roaster
-                    )
-                }
-            },
+            onSave: { saved in fileNew(saved) },
             onDiscard: {
+                store.dissolveForming()
                 ImageStore.shared.removeAll(for: pending.card.id)
             }
         )
         .appEnvironment(env)
+    }
+
+    /// A new card into the archive, from the sheet or straight from the read.
+    private func fileNew(_ saved: CoffeeCard) {
+        store.landForming(saved.id)
+        store.markLanding(saved)
+        store.add(saved)
+        setupFlow.noteFirstScanSaved()
+        let library = stamps
+        Task {
+            await InkStampPipeline.backfill(
+                cardID: saved.id,
+                library: library,
+                roasterName: saved.roaster
+            )
+        }
+    }
+
+    /// A read solid enough to skip the form. Save's own steps, without the
+    /// sheet: an obvious roaster link, and the model's fills answered for.
+    private func fileDirectly(_ pending: PendingScan, read: ParsedFields) {
+        var card = pending.card
+        ScanDraft.fill(&card, from: read)
+        if card.roasterId == nil, let match = roasters.match(name: card.roaster, country: "") {
+            card.roasterId = match.id
+            if match.seedID != nil, match.createdBy == nil { roasters.publish(match.id) }
+        }
+        if let fill = read.modelFill {
+            let landed = fill.narrowed(before: FieldValues.of(pending.card), after: FieldValues.of(card))
+            aiEvents.setAccepted(landed.kept(in: FieldValues.of(card)), for: fill.eventID)
+        }
+        fileNew(card)
+        withAnimation(Motion.quick) { filedCard = card }
     }
 
     private func duplicateSheet(_ offer: DuplicateOffer) -> some View {
@@ -346,17 +391,23 @@ struct RootView: View {
     private func presentDraftIfReady() {
         guard !isScanning, let pending = pendingScan else { return }
         pendingScan = nil
-        isIngesting = false
-        let parsed = pending.parsed
+        let read = pending.read ?? pending.parsed
         if let hit = CardMatch.find(
-            roaster: parsed.roaster ?? "",
-            name: parsed.name ?? "",
-            origin: parsed,
+            roaster: read.roaster ?? "",
+            name: read.name ?? "",
+            origin: read,
             in: store.cards
         ) {
+            store.dissolveForming()
             duplicateKept = false
             duplicateCardID = pending.card.id
             duplicate = DuplicateOffer(pending: pending, match: hit)
+            return
+        }
+        var draft = pending.card
+        ScanDraft.fill(&draft, from: read)
+        if pending.read != nil, ScanDraft.verdict(for: read, draft: draft) == .files {
+            fileDirectly(pending, read: read)
         } else {
             draftScan = pending
         }
@@ -399,20 +450,46 @@ struct RootView: View {
         }
     }
 
+    /// Files the scan and reads it through every pass while it forms at the
+    /// head of the grid. Whether it then lands or opens the form is decided
+    /// once the scanner has gone, in `presentDraftIfReady`.
     private func ingest(_ scan: ScanResult) async {
+        let formingID = withAnimation(Motion.snappy) { store.beginForming() }
+        let pixels = Motion.Forming.previewPixels
+        Task {
+            let preview = await Task.detached(priority: .userInitiated) {
+                Self.formingPreview(of: scan, maxPixel: pixels)
+            }.value
+            store.setFormingImage(preview, for: formingID)
+        }
         do {
-            let pending = try await Task.detached(priority: .userInitiated) {
+            var pending = try await Task.detached(priority: .userInitiated) {
                 let card = try await ImagePipeline.ingest(scan)
                 let lines = await TextExtractor.read(cardID: card.id)
                 var parsed = FieldParser.parse(lines)
                 parsed.linesRead = lines.count
                 return PendingScan(scan: scan, card: card, lines: lines, parsed: parsed)
             }.value
+            store.formingFiled(as: pending.card.id)
+            pending.read = await ScanPipeline.fields(
+                of: pending,
+                visionAllowed: flags.isOn(.cardVision),
+                events: aiEvents
+            )
             pendingScan = pending
         } catch {
-            isIngesting = false
+            store.dissolveForming()
+            withAnimation(Motion.quick) { scanFailed = true }
             Log.app.error("could not file the scan: \(error)")
         }
+    }
+
+    /// The card as it will be filed, small: deskewed, and whitened when the
+    /// review asked for it.
+    nonisolated private static func formingPreview(of scan: ScanResult, maxPixel: Int) -> CGImage? {
+        let deskewed = ImagePipeline.correctPerspective(scan.image, quad: scan.quad) ?? scan.image
+        guard let small = ImagePipeline.downsample(deskewed, maxPixel: maxPixel) else { return nil }
+        return scan.enhance ? (ImagePipeline.enhance(small) ?? small) : small
     }
 
     private func seedIfNeeded() async {

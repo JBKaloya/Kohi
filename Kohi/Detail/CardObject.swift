@@ -11,6 +11,7 @@ struct CardObject: View {
     var onFlip: (() -> Void)? = nil
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tilt = DeviceTilt()
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
@@ -20,23 +21,30 @@ struct CardObject: View {
 
     private var zoomed: Bool { scale > 1 }
 
+    /// The tilt the card answers to: none while zoomed or with Reduce Motion.
+    private var lean: (x: Double, y: Double) {
+        zoomed || reduceMotion ? (0, 0) : (tilt.roll, tilt.pitch)
+    }
+
+    /// How much of the press applies. Nothing flat, all of it at full tilt.
+    private var pressed: Double { min(1, hypot(lean.x, lean.y)) }
+
     var body: some View {
         lens
             .frame(width: width)
+            // The lowered edge goes away: right edge for a positive roll, top
+            // edge for a positive pitch.
             .rotation3DEffect(
-                .degrees(zoomed ? 0 : tilt.roll * Motion.Parallax.tilt),
+                .degrees(-lean.x * Motion.Parallax.tilt),
                 axis: (x: 0, y: 1, z: 0),
                 perspective: Motion.Parallax.perspective
             )
             .rotation3DEffect(
-                .degrees(zoomed ? 0 : -tilt.pitch * Motion.Parallax.tilt),
+                .degrees(lean.y * Motion.Parallax.tilt),
                 axis: (x: 1, y: 0, z: 0),
                 perspective: Motion.Parallax.perspective
             )
-            .offset(
-                x: zoomed ? 0 : tilt.roll * Motion.Parallax.shift,
-                y: zoomed ? 0 : tilt.pitch * Motion.Parallax.shift
-            )
+            .scaleEffect(1 - Motion.Parallax.sink * pressed)
             .shadow(
                 color: .black.opacity(0.10),
                 radius: width * 0.006,
@@ -44,9 +52,10 @@ struct CardObject: View {
             )
             .shadow(
                 color: Palette.cardShadow,
-                radius: width * Motion.Object.shadowRadius,
-                x: zoomed ? 0 : -tilt.roll * Motion.Parallax.shadowCounterShift,
-                y: width * Motion.Object.shadowDrop - (zoomed ? 0 : tilt.pitch * Motion.Parallax.shadowCounterShift)
+                radius: width * lerp(Motion.Object.shadowRadius, Motion.Parallax.pressedShadowRadius, pressed),
+                x: -lean.x * Motion.Parallax.shadowCounterShift,
+                y: width * lerp(Motion.Object.shadowDrop, Motion.Parallax.pressedShadowDrop, pressed)
+                    + lean.y * Motion.Parallax.shadowCounterShift
             )
             .contentShape(Rectangle())
             .gesture(pinch)
@@ -54,11 +63,11 @@ struct CardObject: View {
             .onTapGesture(count: 2, perform: toggle)
             .modifier(FlipTap(action: onFlip == nil ? nil : { if !zoomed { onFlip?() } }))
             .accessibilityHint("Pinch or double tap to zoom inside the card")
-            .task { tilt.start() }
+            .task { startTilt() }
             .onDisappear { tilt.stop() }
             .onChange(of: scenePhase) { _, phase in
                 guard !zoomed else { return }
-                phase == .active ? tilt.start() : tilt.stop()
+                phase == .active ? startTilt() : tilt.stop()
             }
             .onChange(of: card.id) { _, _ in resetLens() }
     }
@@ -76,8 +85,8 @@ struct CardObject: View {
                     drawable
                         .scaleEffect(scale)
                         .offset(offset)
-                    if !zoomed, tilt.isAvailable {
-                        sheen
+                    if !zoomed, !reduceMotion, tilt.isAvailable {
+                        press
                     }
                 }
             }
@@ -96,25 +105,38 @@ struct CardObject: View {
         }
     }
 
-    /// A soft band of light that slides across the card as you tilt it.
-    private var sheen: some View {
-        let centre = 0.5 + tilt.roll * Motion.Parallax.sheenTravel / 2
-        let half = Motion.Parallax.sheenWidth / 2
-        return LinearGradient(
-            stops: [
-                .init(color: .clear, location: min(max(centre - half, 0), 1)),
-                .init(
-                    color: .white.opacity(Motion.Parallax.sheenOpacity),
-                    location: min(max(centre, 0), 1)
-                ),
-                .init(color: .clear, location: min(max(centre + half, 0), 1)),
-            ],
-            startPoint: UnitPoint(x: 0, y: 0.15),
-            endPoint: UnitPoint(x: 1, y: 0.85)
+    /// What makes the turn read as a press: the shadow pools where the card
+    /// is deepest, under the low point, and the light catches the rim that
+    /// has come up opposite it.
+    private var press: some View {
+        let low = UnitPoint(
+            x: 0.5 + lean.x * Motion.Parallax.dentTravel,
+            y: 0.5 - lean.y * Motion.Parallax.dentTravel
         )
-        .blendMode(.plusLighter)
+        return ZStack {
+            EllipticalGradient(
+                colors: [Palette.ink.opacity(Motion.Parallax.dentOpacity * pressed), .clear],
+                center: low,
+                endRadiusFraction: Motion.Parallax.dentRadius
+            )
+            EllipticalGradient(
+                colors: [.white.opacity(Motion.Parallax.rimOpacity * pressed), .clear],
+                center: UnitPoint(x: 1 - low.x, y: 1 - low.y),
+                endRadiusFraction: Motion.Parallax.rimRadius
+            )
+            .blendMode(.plusLighter)
+        }
         .allowsHitTesting(false)
         .mask(plate)
+    }
+
+    private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: Double) -> CGFloat {
+        a + (b - a) * CGFloat(t)
+    }
+
+    private func startTilt() {
+        guard !reduceMotion else { return }
+        tilt.start()
     }
 
     private var pinch: some Gesture {
@@ -182,14 +204,14 @@ struct CardObject: View {
         offset = .zero
         lastOffset = .zero
         inspect = nil
-        if scenePhase == .active { tilt.start() }
+        if scenePhase == .active { startTilt() }
     }
 
     private func freezeMotionIfNeeded() {
         if zoomed {
             tilt.stop()
         } else if scenePhase == .active {
-            tilt.start()
+            startTilt()
         }
     }
 

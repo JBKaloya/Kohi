@@ -7,6 +7,9 @@ import Translation
 struct CardEditSheet: View {
     @State private var draft: CoffeeCard
     private let isNew: Bool
+    /// A read that finished before the sheet opened. Merged at once, with no
+    /// shimmer, and `extract` is not asked.
+    private let read: ParsedFields?
     private let extract: (@Sendable () async -> ParsedFields)?
     private let onSave: (CoffeeCard) -> Void
     private let onDiscard: (() -> Void)?
@@ -51,19 +54,17 @@ struct CardEditSheet: View {
         case unreadable
     }
 
-    /// A label has more lines than this even when it is sparse. Below it, the
-    /// photo is a wall, a cup, or a thumb over the lens.
-    private static let cardLineFloor = 4
-
     init(
         card: CoffeeCard,
         isNew: Bool,
+        read: ParsedFields? = nil,
         extract: (@Sendable () async -> ParsedFields)? = nil,
         onSave: @escaping (CoffeeCard) -> Void,
         onDiscard: (() -> Void)? = nil
     ) {
         _draft = State(initialValue: card)
         self.isNew = isNew
+        self.read = read
         self.extract = extract
         self.onSave = onSave
         self.onDiscard = onDiscard
@@ -766,6 +767,11 @@ struct CardEditSheet: View {
     /// Fills empty fields from the scan. Anything already typed wins, so a slow
     /// read never overwrites what you are in the middle of writing.
     private func prefill() async {
+        if let read {
+            readOutcome = outcome(for: read)
+            merge(read)
+            return
+        }
         guard let extract else { return }
         withAnimation(Motion.snappy) { isReading = true }
         let parsed = await extract()
@@ -778,7 +784,7 @@ struct CardEditSheet: View {
 
     private func outcome(for parsed: ParsedFields) -> ReadOutcome {
         guard parsed.isEmpty else { return .none }
-        return parsed.linesRead < Self.cardLineFloor ? .notACard : .unreadable
+        return parsed.linesRead < ScanDraft.cardLineFloor ? .notACard : .unreadable
     }
 
     private func merge(_ parsed: ParsedFields) {
@@ -788,25 +794,7 @@ struct CardEditSheet: View {
                 modelFills.append(fill.narrowed(before: before, after: FieldValues.of(draft)))
             }
         }
-        func fill(_ keyPath: WritableKeyPath<CoffeeCard, String>, _ value: String?) {
-            guard let value, draft[keyPath: keyPath].isEmpty else { return }
-            draft[keyPath: keyPath] = value
-        }
-        fill(\.name, parsed.name)
-        fill(\.roaster, parsed.roaster)
-        fill(\.country, parsed.country)
-        fill(\.region, parsed.region)
-        fill(\.producer, parsed.producer)
-        fill(\.altitude, parsed.altitude)
-        fill(\.variety, parsed.variety)
-        fill(\.process, parsed.process)
-        if draft.tastingNotes.isEmpty { draft.tastingNotes = parsed.tastingNotes }
-        if draft.labelCode == nil { draft.labelCode = parsed.labelCode }
-        if draft.productURL == nil { draft.productURL = parsed.productURL }
-        if draft.recipeSuggestion == nil { draft.recipeSuggestion = parsed.recipe }
-        if draft.sourceLanguage == nil { draft.sourceLanguage = parsed.sourceLanguage }
-        draft.originalFields.merge(parsed.originalFields) { current, _ in current }
-        mergeBagFields(parsed)
+        ScanDraft.fill(&draft, from: parsed)
 
         // Whatever CJK text remains after the table translations goes through
         // the on-device translator, original kept alongside.
@@ -815,32 +803,6 @@ struct CardEditSheet: View {
                 source: draft.sourceLanguage.map { Locale.Language(identifier: $0) },
                 target: Locale.Language(identifier: "en")
             )
-        }
-    }
-
-    /// Same rule as the origin fields: only fill what is still empty. Opens the
-    /// group when something landed, so a read is never invisible.
-    private func mergeBagFields(_ parsed: ParsedFields) {
-        func fill<Value>(_ keyPath: WritableKeyPath<CoffeeCard, Value?>, _ value: Value?) {
-            guard let value, draft[keyPath: keyPath] == nil else { return }
-            draft[keyPath: keyPath] = value
-        }
-        fill(\.roastLevel, parsed.roastLevel)
-        fill(\.agtron, parsed.agtron)
-        fill(\.roastedOn, parsed.roastedOn)
-        fill(\.harvest, parsed.harvest)
-        fill(\.cuppingScore, parsed.cuppingScore)
-        if let price = parsed.price, NumberRange.price(in: parsed.currency ?? draft.currency).contains(price) {
-            fill(\.price, price)
-        }
-        fill(\.currency, parsed.currency)
-        fill(\.bagWeightG, parsed.bagWeightG)
-        fill(\.lot, parsed.lot)
-        fill(\.decafMethod, parsed.decafMethod)
-        fill(\.productURL, parsed.productURL)
-
-        if parsed.isDecaf == true, !draft.isDecaf {
-            draft.isDecaf = true
         }
     }
 

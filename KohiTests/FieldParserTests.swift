@@ -310,15 +310,27 @@ struct FieldParserTests {
         #expect(parsed.country == "Brazil")
     }
 
-    /// A photo of a menu lists several coffees; the notes column runs long.
-    @Test func notesAreCappedAtOneCardsWorth() {
+    /// A card printing nine notes keeps all nine.
+    @Test func aLongListOfNotesIsKeptWhole() {
         let parsed = FieldParser.parse(lines([
             "Notes",
             "Galangal", "Nut Butter", "Clove", "Grape Gummy",
             "White Peach", "Violet", "Jasmine", "Yuzu", "Pear",
         ]))
 
-        #expect(parsed.tastingNotes.count == 6)
+        #expect(parsed.tastingNotes.count == 9)
+    }
+
+    /// A photo of a menu lists several coffees; the notes column runs long.
+    @Test func notesAreCappedWellPastOneCardsWorth() {
+        let parsed = FieldParser.parse(lines([
+            "Notes",
+            "Galangal", "Nut Butter", "Clove", "Grape Gummy",
+            "White Peach", "Violet", "Jasmine", "Yuzu", "Pear",
+            "Plum", "Cocoa", "Honey", "Lime", "Fig",
+        ]))
+
+        #expect(parsed.tastingNotes.count == FieldParser.noteLimit)
     }
 
     /// OCR garbage has a shape: consonant runs and stray single letters.
@@ -468,9 +480,11 @@ struct FieldParserTests {
             "TASTING NOTES",
             "Peach, Jasmine, Lemon",
             "Honey, Raisin, Cocoa",
+            "Plum, Fig, Lime",
+            "Mango, Pear, Cherry",
             "Passion fruit, Overall Sweet",
         ]))
-        parsed.linesRead = 8
+        parsed.linesRead = 10
         #expect(parsed.tastingNotes.count == FieldParser.noteLimit)
         #expect(parsed.wantsVisionAssist)
     }

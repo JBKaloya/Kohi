@@ -4,12 +4,15 @@ import Foundation
 ///
 /// The local OCR pass happens here, before any sheet, so a coffee the archive
 /// already has can be recognised without opening the edit form. Barcodes, the
-/// label link and the vision fallback still run later, from these lines.
+/// label link and the vision fallback run from these lines while the card
+/// forms in the grid, and land in `read`.
 struct PendingScan: Identifiable, Sendable {
     let scan: ScanResult
     let card: CoffeeCard
     let lines: [TextExtractor.Line]
     let parsed: ParsedFields
+    /// Every pass, finished. Nil until then, and on paths that read later.
+    var read: ParsedFields?
 
     var id: UUID { card.id }
 }

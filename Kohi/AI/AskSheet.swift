@@ -59,23 +59,42 @@ struct AskSheet: View {
 
     private var field: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField(Placeholders.text(.askQuestion), text: $question, axis: .vertical)
-                .font(Typography.body)
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1...4)
-                .focused($isFocused)
-                .onSubmit(ask)
+            HStack(alignment: .center, spacing: 10) {
+                TextField(Placeholders.text(.askQuestion), text: $question, axis: .vertical)
+                    .font(Typography.body)
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1...4)
+                    .submitLabel(.send)
+                    .focused($isFocused)
+                    .onSubmit(ask)
+                    .onChange(of: question) { _, value in
+                        guard let sent = AskEntry.submitted(value) else { return }
+                        question = sent
+                        ask()
+                    }
 
-            DictationField(text: $question)
+                Button(action: ask) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundStyle(canAsk ? Palette.ink : Palette.hairline)
+                }
+                .buttonStyle(.plain)
+                .touchTarget()
+                .disabled(!canAsk)
+                .accessibilityLabel("Ask")
+            }
 
             Rectangle().fill(Palette.hairline).frame(height: 1)
 
-            Button("Ask", action: ask)
-                .font(Typography.tag)
-                .foregroundStyle(question.trimmed == nil ? Palette.hairline : Palette.ink)
-                .disabled(question.trimmed == nil || isAsking)
+            #if DEBUG
+            DictationField(text: $question, startsListeningForRepro: DebugHooks.askDictateRepro)
+            #else
+            DictationField(text: $question)
+            #endif
         }
     }
+
+    private var canAsk: Bool { question.trimmed != nil && !isAsking }
 
     private func answerBlock(_ answer: Ask.Answer) -> some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -161,5 +180,16 @@ struct AskSheet: View {
                 isAsking = false
             }
         }
+    }
+}
+
+/// The question field grows to four lines, so Return would only start a new
+/// one. Here it sends.
+nonisolated enum AskEntry {
+    /// The question without the Return just typed, or nil when no Return was typed.
+    static func submitted(_ value: String) -> String? {
+        guard value.contains("\n") else { return nil }
+        return value.replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespaces)
     }
 }

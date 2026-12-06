@@ -76,10 +76,10 @@ nonisolated struct TastedCoffee: Codable, Hashable, Sendable {
         FlavorMatcher.match(tastingNotes).tags.filter { !$0.isCustom }
     }
 
-    /// Every note the pack printed, as chips: the wheel's, then the rest
-    /// ("sun muscat", "Overall Sweet") as custom flavours.
+    /// Every note the pack printed, as chips, in its printed words; the ones
+    /// off the wheel ("sun muscat", "Overall Sweet") as custom flavours.
     var packFlavors: [FlavorTag] {
-        FlavorMatcher.match(tastingNotes).tags
+        PackNotes.flavors(tastingNotes)
     }
 
     /// Anything beyond the name and the roaster.

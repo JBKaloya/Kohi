@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 import os
@@ -11,6 +12,10 @@ final class CardStore {
     /// Set while a freshly scanned card is flying into the grid so the tile can
     /// hold its landing animation until the transition is over.
     var landingCardID: UUID?
+
+    /// A scan being read, shown at the head of the grid until it lands as a
+    /// card or goes.
+    private(set) var forming: FormingCard?
 
     /// A batch delete waiting out its Undo. Off the grid, still on disk and
     /// on the server until the window closes.
@@ -79,6 +84,49 @@ final class CardStore {
         Task {
             try? await Task.sleep(for: Motion.Tile.landingWindow)
             if landingCardID == card.id { landingCardID = nil }
+        }
+    }
+
+    // MARK: - A scan forming
+
+    @discardableResult
+    func beginForming() -> UUID {
+        let next = FormingCard(stage: .reading)
+        forming = next
+        return next.id
+    }
+
+    /// The preview is made alongside the read and can arrive after the scan
+    /// it belongs to has gone.
+    func setFormingImage(_ image: CGImage?, for id: UUID) {
+        guard forming?.id == id else { return }
+        forming?.image = image
+    }
+
+    /// The text is read and the card has its files; the slower passes are next.
+    func formingFiled(as cardID: UUID) {
+        forming?.cardID = cardID
+        forming?.stage = .filling
+    }
+
+    /// Call before `markLanding` and `add`, in the same transaction, so the
+    /// head of the grid gives way to the card on one frame.
+    func landForming(_ cardID: UUID) {
+        guard forming?.cardID == cardID else { return }
+        forming?.stage = .landing
+        let id = forming?.id
+        Task {
+            try? await Task.sleep(for: Motion.Tile.landingWindow)
+            if forming?.id == id { forming = nil }
+        }
+    }
+
+    func dissolveForming() {
+        guard let current = forming, current.stage != .landing, current.stage != .dissolving else { return }
+        forming?.stage = .dissolving
+        Task {
+            try? await Task.sleep(for: .seconds(Motion.Forming.dissolve))
+            if forming?.id == current.id { forming = nil }
         }
     }
 
@@ -210,6 +258,22 @@ final class CardStore {
         let snapshot = cards
         try? files.save(snapshot)
     }
+}
+
+/// A scan on its way into the archive. It has no card until the text read has
+/// filed one, and no photo until the deskewed preview is ready.
+struct FormingCard: Identifiable {
+    enum Stage: Equatable {
+        case reading
+        case filling
+        case landing
+        case dissolving
+    }
+
+    let id = UUID()
+    var cardID: UUID?
+    var image: CGImage?
+    var stage: Stage
 }
 
 extension CardStore: SyncableStore {

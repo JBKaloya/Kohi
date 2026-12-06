@@ -73,15 +73,23 @@ struct FlavorPicker: View {
         return current.id
     }
 
+    /// What you typed comes first, as typed. The wheel's matches follow, for
+    /// when you meant one of them.
     private var results: some View {
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let matches = FlavorWheel.shared.nodes.filter { node in
-            let q = query.lowercased()
+            let q = typed.lowercased()
             return node.en.localizedCaseInsensitiveContains(q)
                 || node.fr.localizedCaseInsensitiveContains(q)
                 || node.synonyms.contains { $0.localizedCaseInsensitiveContains(q) }
                 || node.id.contains(q)
         }
         return FlowLayout {
+            if !typed.isEmpty, FlavorEntry.adding(typed, to: selection) != selection {
+                TagChip(text: Copy.addNamed(typed)) {
+                    withAnimation(Motion.quick) { commitQuery() }
+                }
+            }
             ForEach(matches) { node in
                 chip(FlavorTag(id: node.id))
             }
@@ -161,13 +169,31 @@ struct FlavorPicker: View {
     }
 
     private func commitQuery() {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        let match = FlavorMatcher.match(trimmed)
-        for tag in match.tags where !selection.contains(where: { $0.id == tag.id }) {
-            selection.append(tag)
-        }
+        selection = FlavorEntry.adding(query, to: selection)
         query = ""
+    }
+}
+
+/// A flavour typed by hand is kept in the words typed: "toffee" stays
+/// toffee, never the wheel's Caramelized. There is no limit on how many.
+nonisolated enum FlavorEntry {
+    /// "bergamote, toffee" is two notes.
+    static func tags(in text: String) -> [FlavorTag] {
+        text.split(whereSeparator: { ",;\n".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { FlavorTag(custom: $0) }
+    }
+
+    /// Skips a note already there under the same words, whether it came from
+    /// the wheel, the pack or the keyboard.
+    static func adding(_ text: String, to selection: [FlavorTag]) -> [FlavorTag] {
+        var result = selection
+        var seen = Set(selection.map { FlavorMatcher.normalize($0.displayName) })
+        for tag in tags(in: text) where seen.insert(FlavorMatcher.normalize(tag.displayName)).inserted {
+            result.append(tag)
+        }
+        return result
     }
 }
 

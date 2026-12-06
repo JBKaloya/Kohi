@@ -14,6 +14,8 @@ import Foundation
 ///     SIMCTL_CHILD_KOHI_DEMO=bag|card|menu  the simulator shutter files that demo
 ///     SIMCTL_CHILD_KOHI_KEYBOARD=sheet|after  open Steps over the grid, or from
 ///                                     It's done, with the last step's At focused
+///     SIMCTL_CHILD_KOHI_ASK_DICTATE=1  compare three brews, open Ask about this
+///                                     comparison and tap Dictate
 ///
 /// Debug builds only. There is no settings screen and this is not one.
 nonisolated enum DebugHooks {
@@ -22,6 +24,7 @@ nonisolated enum DebugHooks {
     static var opensReview: Bool { flag("KOHI_REVIEW") }
     static var skipsSeed: Bool { flag("KOHI_EMPTY") }
     static var keyboardRepro: String? { ProcessInfo.processInfo.environment["KOHI_KEYBOARD"] }
+    static var askDictateRepro: Bool { flag("KOHI_ASK_DICTATE") }
 
     static var bulkSeedCount: Int? {
         ProcessInfo.processInfo.environment["KOHI_BULK"].flatMap(Int.init)

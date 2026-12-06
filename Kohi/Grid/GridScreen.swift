@@ -5,11 +5,13 @@ import SwiftUI
 /// many fit across, and a single button to add another.
 struct GridScreen: View {
     let onScan: (ScanPurpose) -> Void
-    var isIngesting = false
     /// Set by a scan that recognised a coffee already on the shelf.
     @Binding var openCard: CoffeeCard?
     /// A café card scanned after *A cup at…*, waiting for its tasting.
     @Binding var cupScan: CupScan?
+    /// A scan that filed itself without the form, offered Undo and Edit.
+    var filedCard: Binding<CoffeeCard?> = .constant(nil)
+    var scanFailed: Binding<Bool> = .constant(false)
 
     @Environment(RecipeStore.self) private var recipes
     @Environment(CardStore.self) private var store
@@ -69,6 +71,7 @@ struct GridScreen: View {
     @State private var confirmsPickDelete = false
     @State private var comparePick: ComparePick?
     @State private var undoText: String?
+    @State private var editingFiled: CoffeeCard?
 
     private var filteredCards: [CoffeeCard] {
         store.cards.filter { card in
@@ -107,7 +110,7 @@ struct GridScreen: View {
 
                     switch tab {
                     case .coffees:
-                        if store.cards.isEmpty && searchText.isEmpty && methodFilter == nil && flavorFilter == nil && placeFilter == nil {
+                        if store.cards.isEmpty && store.forming == nil && searchText.isEmpty && methodFilter == nil && flavorFilter == nil && placeFilter == nil {
                             EmptyStateView(onAddTasting: {
                                 tab = .tastings
                                 composesTasting = true
@@ -158,15 +161,30 @@ struct GridScreen: View {
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 16) {
-                    if isIngesting {
-                        ProgressView().tint(Palette.inkMuted)
+                    if scanFailed.wrappedValue {
+                        UndoBanner(text: Copy.scanNotRead)
+                            .transition(.opacity)
+                    }
+                    if let filed = filedCard.wrappedValue {
+                        UndoBanner(
+                            text: Copy.coffeeFiled,
+                            onEdit: {
+                                editingFiled = store.card(id: filed.id) ?? filed
+                                withAnimation(Motion.quick) { filedCard.wrappedValue = nil }
+                            },
+                            onUndo: {
+                                if let card = store.card(id: filed.id) { store.delete(card) }
+                                withAnimation(Motion.quick) { filedCard.wrappedValue = nil }
+                            }
+                        )
+                        .transition(.opacity)
                     }
                     if let undoText {
-                        UndoBanner(text: undoText) {
+                        UndoBanner(text: undoText, onUndo: {
                             store.undoDeletion()
                             tastings.undoDeletion()
                             self.undoText = nil
-                        }
+                        })
                         .transition(.opacity)
                     }
                     if let picking {
@@ -231,6 +249,22 @@ struct GridScreen: View {
                 try? await Task.sleep(for: CardStore.undoWindow)
                 guard !Task.isCancelled else { return }
                 withAnimation(Motion.quick) { undoText = nil }
+            }
+            .task(id: filedCard.wrappedValue?.id) {
+                guard filedCard.wrappedValue != nil else { return }
+                try? await Task.sleep(for: CardStore.undoWindow)
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.quick) { filedCard.wrappedValue = nil }
+            }
+            .task(id: scanFailed.wrappedValue) {
+                guard scanFailed.wrappedValue else { return }
+                try? await Task.sleep(for: CardStore.undoWindow)
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.quick) { scanFailed.wrappedValue = false }
+            }
+            .sheet(item: $editingFiled) { card in
+                CardEditSheet(card: card, isNew: false) { store.update($0) }
+                    .appEnvironment(appEnvironment)
             }
             .modifier(ConditionalSearchModifier(
                 text: $searchText,
@@ -589,6 +623,12 @@ struct GridScreen: View {
             ScrollViewReader { scroller in
                 ScrollView {
                     LazyVGrid(columns: metrics.columns, spacing: density.spacing) {
+                        // Where the card will land. On landing the card
+                        // itself takes this place and finishes the picture.
+                        if let forming = store.forming, forming.stage != .landing {
+                            FormingTile(forming: forming, width: metrics.tileWidth)
+                                .id(forming.id)
+                        }
                         ForEach(filteredCards) { card in
                             CardTile(
                                 card: card,
@@ -611,6 +651,7 @@ struct GridScreen: View {
                             .id(card.id)
                         }
                     }
+                    .animation(Motion.snappy, value: store.forming?.id)
                     .padding(.horizontal, density.horizontalPadding)
                     .padding(.top, 16)
                     .padding(.bottom, 190)
@@ -629,6 +670,12 @@ struct GridScreen: View {
                     guard let landing else { return }
                     withAnimation(Motion.gentle) {
                         scroller.scrollTo(landing, anchor: .top)
+                    }
+                }
+                .onChange(of: store.forming?.id) { _, forming in
+                    guard let forming else { return }
+                    withAnimation(Motion.gentle) {
+                        scroller.scrollTo(forming, anchor: .top)
                     }
                 }
             }

@@ -1,9 +1,14 @@
-import Foundation
+import SwiftUI
 
 /// Real examples, never instructions. One value per field, used everywhere
 /// that field appears so a placeholder stays recognisable as an example.
 ///
 /// A placeholder is never written into the model.
+///
+/// The tasting note is the exception: it asks a question, and the question
+/// changes once that coffee has been tasted before. The text lives on
+/// `TastingNotePrompt`, not in this table, so the example rule still holds
+/// for every field listed here.
 nonisolated enum Placeholders {
     enum Field: String, CaseIterable, Sendable {
         case grinderBrand
@@ -198,4 +203,57 @@ nonisolated enum Placeholders {
         .askQuestion: "Why is my V60 sour?",
         .searchQuery: "Ethiopia, washed, bergamot",
     ]
+}
+
+/// The question in the tasting note. A first cup asks what stands out; a
+/// coffee already tasted asks what changed. Never stored.
+nonisolated enum TastingNotePrompt {
+    static func text(isRevisit: Bool) -> String {
+        isRevisit
+            ? "What's different from last time?"
+            : "What do you notice? Anything particular in how the barista made it?"
+    }
+}
+
+/// The tasting note, with the question drawn behind the field so a long
+/// question wraps. A `TextField` prompt stays on one line and cuts it.
+struct TastingNoteField: View {
+    @Binding var text: String
+    var isRevisit: Bool
+
+    private var prompt: String { TastingNotePrompt.text(isRevisit: isRevisit) }
+
+    var body: some View {
+        TextField("", text: $text, axis: .vertical)
+            .font(Typography.body)
+            .foregroundStyle(Palette.ink)
+            .lineLimit(2...6)
+            .accessibilityLabel(prompt)
+            .background(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(prompt)
+                        .font(Typography.body)
+                        .foregroundStyle(Palette.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+/// A cup continues a coffee already tasted when it says so, or when another
+/// review shares its card or its coffee name.
+nonisolated enum TastingRevisit {
+    static func applies(to draft: TastingDraft, among tastings: [Tasting]) -> Bool {
+        if draft.firstTastingID != nil { return true }
+        return tastings.contains { other in
+            other.id != draft.id && sameCoffee(draft, other)
+        }
+    }
+
+    private static func sameCoffee(_ draft: TastingDraft, _ tasting: Tasting) -> Bool {
+        if let cardID = draft.cardID, tasting.cardID == cardID { return true }
+        let name = SeedPlace.fold(draft.coffee.name)
+        return !name.isEmpty && SeedPlace.fold(tasting.coffee.name) == name
+    }
 }

@@ -63,7 +63,17 @@ struct CompareView: View {
             }
         }
         .tint(Palette.ink)
-        .task { await summarize() }
+        .task {
+            #if DEBUG
+            if DebugHooks.askDictateRepro {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(900))
+                    isAsking = true
+                }
+            }
+            #endif
+            await summarize()
+        }
         .sheet(isPresented: $isAsking) {
             AskSheet(context: CompareSummary.context(series, summary: summary?.text))
                 .appEnvironment(appEnvironment)

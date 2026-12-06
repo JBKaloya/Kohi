@@ -309,6 +309,85 @@ struct RecipeRulesTests {
         #expect(suggestion?.recipe.name == "Batch drip")
     }
 
+    // MARK: - Rest age (La Cabra)
+
+    private func daysAgo(_ days: Int) -> Date? {
+        Calendar.current.date(byAdding: .day, value: -days, to: .now)
+    }
+
+    @Test func theV60FollowsTheCoffeesRestAge() {
+        let cases: [(Int, String)] = [
+            (10, "cabra-v60-fresh"),
+            (20, "cabra-v60-fresh"),
+            (21, "cabra-v60-rested"),
+            (42, "cabra-v60-rested"),
+            (43, "cabra-v60-very-rested"),
+            (90, "cabra-v60-very-rested"),
+        ]
+        for (days, id) in cases {
+            let suggestion = RecipeRules.suggestion(
+                for: card(roast: .light, roastedOn: daysAgo(days)),
+                method: .v60
+            )
+            #expect(suggestion?.recipe.referenceID == id, "\(days) days off roast")
+        }
+    }
+
+    /// The fresh recipe's 90 °C is the point of it: the roast-level rule
+    /// would put a light roast back at 97 °C and stretch the ratio.
+    @Test func aRestAgedRecipeKeepsItsTemperatureAndRatio() {
+        let suggestion = RecipeRules.suggestion(
+            for: card(roast: .light, roastedOn: daysAgo(14)),
+            method: .v60
+        )
+        #expect(suggestion?.recipe.temperature == 90)
+        #expect(suggestion?.recipe.water == 290)
+        #expect(suggestion?.provenance == .reference("Victor Kristensen, La Cabra"))
+    }
+
+    @Test func aVeryFreshCoffeeStillGetsTheLongerBloom() {
+        let suggestion = RecipeRules.suggestion(
+            for: card(roast: .light, roastedOn: daysAgo(3)),
+            method: .v60
+        )
+        #expect(suggestion?.recipe.referenceID == "cabra-v60-fresh")
+        #expect(suggestion?.recipe.steps[1].at == 60)
+        #expect(suggestion?.adjustments.contains { $0.label == "bloom +15 s" } == true)
+    }
+
+    @Test func restAgeIsIgnoredWithoutARoastDateOrOnADarkerRoast() {
+        let undated = RecipeRules.suggestion(for: card(roast: .light), method: .v60)
+        #expect(undated?.recipe.referenceID == "a1-v60-ultimate")
+
+        let medium = RecipeRules.restAgedReference(
+            for: card(roast: .medium, roastedOn: daysAgo(30)),
+            method: .v60
+        )
+        #expect(medium == nil)
+
+        let espresso = RecipeRules.restAgedReference(
+            for: card(roast: .light, roastedOn: daysAgo(30)),
+            method: .espresso
+        )
+        #expect(espresso == nil)
+    }
+
+    @Test func yourOwnRecipeStillBeatsTheRestAgedOne() {
+        let mine = Recipe(name: "My V60", method: .v60, dose: 22, water: 350, source: .mine)
+        let suggestion = RecipeRules.suggestion(
+            for: card(roast: .light, roastedOn: daysAgo(30)),
+            method: .v60,
+            mine: [mine]
+        )
+        #expect(suggestion?.recipe.dose == 22)
+    }
+
+    @Test func theSwitchIsNeverOfferedUnasked() {
+        let suggestion = RecipeRules.suggestion(for: card(), method: .filter)
+        #expect(suggestion?.recipe.referenceID != "cabra-switch")
+        #expect(ReferenceBase.recipe(referenceID: "cabra-switch") != nil)
+    }
+
     // MARK: - Method preference
 
     @Test func theMethodComesFromTheCardThenTheLastBrew() {

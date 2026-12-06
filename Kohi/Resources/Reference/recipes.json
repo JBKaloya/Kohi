@@ -307,5 +307,123 @@
       { "at": 30, "action": "pour", "targetMass": 1000 },
       { "at": 240, "action": "wait", "note": "drawdown" }
     ]
+  },
+  {
+    "referenceID": "cabra-v60-fresh",
+    "name": "V60, fresh coffee (under 3 weeks)",
+    "method": "v60",
+    "dose": 18,
+    "water": 290,
+    "temperature": 90,
+    "grindLabel": "finer than a typical V60",
+    "grindMicronsLow": 400,
+    "grindMicronsHigh": 700,
+    "evidence": "verified",
+    "attribution": "Victor Kristensen, La Cabra",
+    "sourceURL": "https://lacabra.com/pages/resting-coffee",
+    "notes": "For coffees less than 3 weeks off roast: cooler water and a shorter contact time soften the harsh, roasty edge. Water at 40 ppm, CAFEC papers. Aim for 1.25–1.35 % TDS.",
+    "steps": [
+      { "at": 0, "action": "bloom", "targetMass": 80 },
+      { "at": 45, "action": "pour", "targetMass": 290 }
+    ]
+  },
+  {
+    "referenceID": "cabra-v60-rested",
+    "name": "V60, rested coffee (3–6 weeks)",
+    "method": "v60",
+    "dose": 18,
+    "water": 290,
+    "temperature": 94,
+    "grindLabel": "slightly finer than a typical V60",
+    "grindMicronsLow": 400,
+    "grindMicronsHigh": 700,
+    "evidence": "verified",
+    "attribution": "Victor Kristensen, La Cabra",
+    "sourceURL": "https://lacabra.com/pages/resting-coffee",
+    "notes": "The recipe on La Cabra's brew bar in Aarhus, for coffees 3 to 6 weeks off roast. Water at 40 ppm, CAFEC papers. Aim for 1.4–1.5 % TDS.",
+    "steps": [
+      { "at": 0, "action": "bloom", "targetMass": 80 },
+      { "at": 45, "action": "pour", "targetMass": 185 },
+      { "at": 90, "action": "pour", "targetMass": 290 }
+    ]
+  },
+  {
+    "referenceID": "cabra-v60-very-rested",
+    "name": "V60, very rested coffee (over 6 weeks)",
+    "method": "v60",
+    "profileTags": ["sweet", "clean"],
+    "dose": 18,
+    "water": 290,
+    "temperature": 94,
+    "grindLabel": "slightly coarser than a typical V60",
+    "grindMicronsLow": 400,
+    "grindMicronsHigh": 700,
+    "evidence": "verified",
+    "attribution": "Victor Kristensen, La Cabra",
+    "sourceURL": "https://lacabra.com/pages/resting-coffee",
+    "notes": "For coffees more than 6 weeks off roast, with little harshness left: more pours push the extraction further. Water at 40 ppm, CAFEC papers. Aim for 1.55–1.65 % TDS.",
+    "steps": [
+      { "at": 0, "action": "bloom", "targetMass": 80 },
+      { "at": 45, "action": "pour", "targetMass": 150 },
+      { "at": 90, "action": "pour", "targetMass": 220 },
+      { "at": 135, "action": "pour", "targetMass": 290 }
+    ]
+  },
+  {
+    "referenceID": "cabra-switch",
+    "name": "Hario Switch",
+    "method": "filter",
+    "profileTags": ["bright", "clean"],
+    "dose": 15,
+    "water": 250,
+    "temperature": 96,
+    "seconds": 120,
+    "grindLabel": "medium-coarse",
+    "grindMicronsLow": 410,
+    "grindMicronsHigh": 930,
+    "evidence": "verified",
+    "attribution": "La Cabra",
+    "sourceURL": "https://lacabra.com/pages/hario-switch-brew-guide",
+    "notes": "La Cabra's bar recipe for their seasonal coffees: juicy, acidic, high clarity. Bloom with the valve closed, then let it flow while you pour the rest.",
+    "steps": [
+      { "at": 0, "action": "bloom", "targetMass": 60, "note": "valve closed" },
+      { "at": 45, "action": "pour", "targetMass": 250, "note": "flip the switch open first" },
+      { "at": 120, "action": "drawdown", "note": "should be through by 2:00" }
+    ]
+  },
+  {
+    "referenceID": "cabra-espresso-rich-sweet",
+    "name": "Espresso « Rich and Sweet »",
+    "method": "espresso",
+    "profileTags": ["sweet", "body"],
+    "dose": 18,
+    "beverage": 45,
+    "temperature": 92,
+    "temperatureMax": 94,
+    "seconds": 30,
+    "grindLabel": "fine",
+    "grindMicronsLow": 180,
+    "grindMicronsHigh": 380,
+    "evidence": "partial",
+    "attribution": "La Cabra",
+    "sourceURL": "https://lacabra.com/pages/how-we-brew",
+    "notes": "1:2.5 in 29–32 s, 6 bar, water at 50 ppm. For richer, sweeter coffees, and with milk. The ratio is theirs; the 18 g dose comes from their home brew guide. With milk: 13 g for a 120 ml cup, 15 g for 180 ml, 18 g for 220 ml."
+  },
+  {
+    "referenceID": "cabra-espresso-bright-soft",
+    "name": "Espresso « Bright and Soft »",
+    "method": "espresso",
+    "profileTags": ["bright", "clean"],
+    "dose": 18,
+    "beverage": 54,
+    "temperature": 96,
+    "seconds": 20,
+    "grindLabel": "fine",
+    "grindMicronsLow": 180,
+    "grindMicronsHigh": 380,
+    "evidence": "partial",
+    "attribution": "La Cabra",
+    "sourceURL": "https://lacabra.com/pages/how-we-brew",
+    "notes": "1:3 in 19–21 s, 6 bar, water at 50 ppm. For bright, dense coffees: more separation between flavours, less body. The ratio is theirs; the 18 g dose comes from their home brew guide."
   }
 ]

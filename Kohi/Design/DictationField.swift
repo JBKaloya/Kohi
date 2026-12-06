@@ -26,7 +26,19 @@ struct DictationField: View {
         }
         .guessHighlight(trigger: trigger, onUndo: undo)
         .onDisappear { dictation.cancel() }
+        #if DEBUG
+        .task {
+            guard startsListeningForRepro else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            await toggle()
+        }
+        #endif
     }
+
+    #if DEBUG
+    /// Set by the Ask sheet under `KOHI_ASK_DICTATE`, standing in for a tap.
+    var startsListeningForRepro = false
+    #endif
 
     private var promptForState: String {
         switch dictation.state {

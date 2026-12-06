@@ -12,7 +12,9 @@ nonisolated struct FlavorTag: Codable, Hashable, Sendable, Identifiable {
     /// step, not a share: five notes can all be strong.
     var intensity: Int?
 
-    var isCustom: Bool { id.hasPrefix("custom:") || custom != nil }
+    /// Off the wheel. A wheel flavour can still carry `custom`, the words it
+    /// was printed in ("Chocolat" for Chocolate).
+    var isCustom: Bool { id.hasPrefix("custom:") }
 
     static let intensities = 1...5
 
@@ -136,6 +138,9 @@ nonisolated final class FlavorWheel: Sendable {
     let nodes: [FlavorNode]
     private let byID: [String: FlavorNode]
     private let bySynonym: [String: FlavorNode]
+    /// English and French names only: "Peach" and "pêche" are one flavour,
+    /// "toffee" is not "caramel" even though the wheel files them together.
+    private let byLabel: [String: FlavorNode]
 
     var isEmpty: Bool { nodes.isEmpty }
 
@@ -167,11 +172,16 @@ nonisolated final class FlavorWheel: Sendable {
         bySynonym[FlavorMatcher.normalize(fragment)]
     }
 
+    func matchLabel(_ fragment: String) -> FlavorNode? {
+        byLabel[FlavorMatcher.normalize(fragment)]
+    }
+
     private init(document: FlavorWheelDocument) {
         self.document = document
         self.nodes = document.nodes
         var byID: [String: FlavorNode] = [:]
         var bySynonym: [String: FlavorNode] = [:]
+        var byLabel: [String: FlavorNode] = [:]
         for node in document.nodes {
             byID[node.id] = node
             for synonym in node.synonyms {
@@ -182,9 +192,13 @@ nonisolated final class FlavorWheel: Sendable {
             if bySynonym[en] == nil { bySynonym[en] = node }
             let fr = FlavorMatcher.normalize(node.fr)
             if bySynonym[fr] == nil { bySynonym[fr] = node }
+            for label in [en, fr] where !label.isEmpty && byLabel[label] == nil {
+                byLabel[label] = node
+            }
         }
         self.byID = byID
         self.bySynonym = bySynonym
+        self.byLabel = byLabel
     }
 
     private static func load() -> FlavorWheel {

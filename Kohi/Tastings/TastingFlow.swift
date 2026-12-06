@@ -12,14 +12,17 @@ nonisolated enum TastingStep: Int, CaseIterable, Sendable {
 }
 
 /// Which steps the flow walks and where it stands. Pure: the place step drops
-/// out when the place is already known, and Save now only shows once there is
-/// something worth saving and nothing left that is required.
+/// out when the place is already known, "what's in the cup" drops out when the
+/// coffee is already known, and Save now only shows once there is something
+/// worth saving and nothing left that is required.
 nonisolated struct TastingFlowSteps: Equatable, Sendable {
     let steps: [TastingStep]
     private(set) var index: Int
 
-    init(placeKnown: Bool, startingAt start: TastingStep? = nil) {
-        let walked = placeKnown ? TastingStep.allCases.filter { $0 != .place } : TastingStep.allCases
+    init(placeKnown: Bool, coffeeKnown: Bool = false, startingAt start: TastingStep? = nil) {
+        var walked = Array(TastingStep.allCases)
+        if placeKnown { walked.removeAll { $0 == .place } }
+        if coffeeKnown { walked.removeAll { $0 == .source } }
         steps = walked
         index = start.flatMap { walked.firstIndex(of: $0) } ?? 0
     }
@@ -109,14 +112,19 @@ struct TastingFlow: View {
         self.requestsLocation = requestsLocation
         self.onSaved = onSaved
         var initial = draft ?? TastingDraft()
-        if draft == nil {
+        let revisiting = initial.firstTastingID != nil && !initial.coffee.trimmedName.isEmpty
+        let priceWasCopied = !initial.priceText.trimmingCharacters(in: .whitespaces).isEmpty
+        if draft == nil || (revisiting && !priceWasCopied) {
             initial.currency = LocalCurrency.shared.proposed
             _proposedCurrency = State(initialValue: initial.currency)
         }
         if let place { initial.autofill(place.place, place.placeID) }
         _draft = State(initialValue: initial)
+        // A later cup keeps the place step, already filled, so the café can
+        // still change. Only "what's in the cup" drops out: the coffee is known.
         _steps = State(initialValue: TastingFlowSteps(
             placeKnown: place != nil,
+            coffeeKnown: revisiting,
             startingAt: startsAt ?? (scan == nil ? nil : .coffee)
         ))
         _cameFromScan = State(initialValue: scan != nil)
@@ -409,10 +417,7 @@ struct TastingFlow: View {
                 )
                 VStack(alignment: .leading, spacing: 10) {
                     Text(Copy.noteToSelf).catalogueLabel()
-                    TextField("", text: $draft.note, axis: .vertical)
-                        .font(Typography.body)
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(2...6)
+                    TastingNoteField(text: $draft.note, isRevisit: noteIsRevisit)
                     DictationField(text: $draft.note, vocabulary: {
                         CoffeeLexicon.coffees(cards: store.cards, roasters: roasters.roasters.map(\.name))
                     })
@@ -536,6 +541,10 @@ struct TastingFlow: View {
                 .filter { $0.id != draft.id && SeedPlace.fold($0.coffee.name) == name }
                 .map(\.taste)
         )
+    }
+
+    private var noteIsRevisit: Bool {
+        TastingRevisit.applies(to: draft, among: tastings.tastings)
     }
 
     private func placeDetail(_ place: Place) -> String? {

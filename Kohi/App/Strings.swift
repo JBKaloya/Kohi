@@ -39,6 +39,8 @@ nonisolated enum Copy {
     static let places = "Places"
     static let addTasting = "Add tasting"
     static let editTasting = "Edit tasting"
+    static let tasteAgain = "Taste again"
+    static let otherCupsOfThisCoffee = "Other cups of this coffee"
     static let tastingsEmpty = "Your coffee discoveries start here."
     static let addFirstTasting = "Add your first tasting"
     static let choosePlace = "Choose a place"
@@ -74,6 +76,7 @@ nonisolated enum Copy {
     static let byPlace = "By place"
     static let yours = "Yours"
     static func addNamed(_ name: String) -> String { "Add \"\(name)\"" }
+    static func removeNamed(_ name: String) -> String { "Remove \(name)" }
     static let coffeeIntelligence = "Coffee Intelligence"
     static let readTheCardAgain = "Read the card again"
     static let placeTitle = "Where?"
@@ -109,6 +112,10 @@ nonisolated enum Copy {
     static let scanBackLabel = "Scan the back label"
     static let scanRoasterRecipe = "Scan the roaster's recipe"
     static let addingPage = "Adding page"
+    // A scan forming in the grid, and what it became.
+    static let readingScan = "Reading the scan"
+    static let coffeeFiled = "Added to your coffees"
+    static let scanNotRead = "This scan could not be read"
     static let pagesAndDocuments = "Pages & documents"
     // Reading a card again with its pages.
     static let readWithEveryPage = "Read with every page"

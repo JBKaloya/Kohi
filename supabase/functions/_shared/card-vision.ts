@@ -13,6 +13,8 @@ Rules:
   exact original text into the "original" object under the same key.
 - "name" is the coffee name, not the roaster name and not the lot number.
 - "tastingNotes" are the flavour descriptors, each 1-3 words ("Golden Raisin", "Yuzu").
+  List every descriptor printed, in order. Do not map them to a flavour wheel,
+  merge close ones ("Caramel", "Toffee") or drop unusual ones.
 - "roastLevel" is one of light, mediumLight, medium, mediumDark, dark. Only when
   the bag states a roast level in words. Do not derive it from an Agtron number,
   from "espresso roast", or from "omni": those say what the roast is for, not how

@@ -685,7 +685,7 @@ nonisolated enum FieldParser {
     private static func collectNotes(after index: Int, in texts: [String], skipping consumed: Set<Int>) -> [String] {
         var notes: [String] = []
         var cursor = index + 1
-        while cursor < texts.count, notes.count < 6 {
+        while cursor < texts.count, notes.count < noteLimit {
             defer { cursor += 1 }
             guard !consumed.contains(cursor) else { break }
             let line = texts[cursor]
@@ -707,10 +707,9 @@ nonisolated enum FieldParser {
             .filter { !$0.isEmpty }
     }
 
-    /// The most notes a single card prints. More than this and the photo is a
-    /// menu listing several coffees, where the notes belong to whichever entry
-    /// came first.
-    static let noteLimit = 6
+    /// A guard against a menu listing several coffees, not a cap on a card:
+    /// cards printing eight or ten notes are common, and every one is kept.
+    static let noteLimit = 12
 
     private static func cleanNotes(_ notes: [String]) -> [String] {
         var seen = Set<String>()
@@ -989,7 +988,7 @@ nonisolated enum FieldParser {
         guard line.contains(where: { "|/•·、".contains($0) }) else { return nil }
         guard line.rangeOfCharacter(from: .decimalDigits) == nil else { return nil }
         let parts = split(line)
-        guard parts.count >= 2, parts.count <= 6 else { return nil }
+        guard parts.count >= 2, parts.count <= noteLimit else { return nil }
         // "GESHA WASHED • ECUADOR" is the coffee's identity, not its notes.
         guard !parts.contains(where: { part in
             let lowered = part.lowercased()

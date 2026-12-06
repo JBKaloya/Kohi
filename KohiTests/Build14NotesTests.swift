@@ -126,6 +126,7 @@ struct NotesCoherenceTests {
         let pack = draft.coffee.packFlavors
         #expect(pack.first?.id == "fruity-other-fruit-peach")
         #expect(pack.filter(\.isCustom).map(\.displayName) == ["Passion fruit"])
+        #expect(pack.map(\.displayName) == ["Peach", "Passion fruit"])
         #expect(draft.coffee.declaredFlavors.allSatisfy { !$0.isCustom })
 
         var card = CoffeeCard(name: "Bulga")

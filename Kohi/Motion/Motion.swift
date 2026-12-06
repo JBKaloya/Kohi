@@ -145,6 +145,71 @@ enum Motion {
         }
     }
 
+    // MARK: - A scan forming into a card
+
+    /// The photo at the head of the grid while the scan is read. Broad shapes
+    /// first, then form, then grain: the large decisions before the fine ones.
+    ///
+    /// The run is not on a clock. Each stage of the read has a target, and the
+    /// progress closes on it without ever arriving, so a slow read slows the
+    /// picture down instead of stalling it at a fake 99.
+    enum Forming {
+        /// Where the progress heads while the text is read.
+        static let readingTarget: Double = 0.35
+        /// Where it heads while the barcode, the link and the model run, and
+        /// where it waits while the edit sheet is open.
+        static let fillingTarget: Double = 0.8
+        /// Seconds to cover about two thirds of the way to the next target.
+        static let approach: Double = 1.4
+        /// The same, for the last stretch played with the landing.
+        static let finish: Double = 0.14
+        /// How long the photo takes to give way to the card once it has landed.
+        static let handoff: Double = 0.55
+        /// How long a scan that will not become a card takes to go.
+        static let dissolve: Double = 0.42
+
+        /// The three windows on the progress, each a smoothstep.
+        static let haze: ClosedRange<Double> = 0...0.3
+        static let form: ClosedRange<Double> = 0.1...0.82
+        static let grain: ClosedRange<Double> = 0.7...1
+
+        /// Blur as a fraction of tile width: heavy enough to leave masses, and
+        /// the small residue that only the grain window clears.
+        static let blur = (shapes: 0.12, form: 0.01)
+        /// Contrast pushed hard while it is shapes, so they read as shapes and
+        /// not fog. It turns about the paper's luminance, so the card stock
+        /// holds and the ink deepens.
+        static let contrast = (shapes: 2.4, rest: 1.0)
+        static let paper: Double = 0.9
+        static let saturation = (shapes: 0.55, rest: 1.0)
+        static let scale = (shapes: 1.04, rest: 1.0)
+        /// Opacity of the photo over the paper, at the start of the form window.
+        static let hazeOpacity: Double = 0.7
+        /// Largest displacement of the liquid surface, in points, and the size
+        /// of its waves. It stills as the picture forms.
+        static let rippleAmplitude: CGFloat = 5
+        static let rippleWavelength: CGFloat = 38
+        static let rippleStill: ClosedRange<Double> = 0.05...0.9
+
+        /// The tile hovers while it forms, a little above where it will land:
+        /// this far along the tile's landing progress. A card that formed
+        /// lands from here rather than from the top of the drop.
+        static let hover: Double = 0.78
+
+        /// Longest edge of the photo the tile forms from.
+        static let previewPixels = 720
+
+        static func smooth(_ window: ClosedRange<Double>, _ value: Double) -> Double {
+            let span = window.upperBound - window.lowerBound
+            let u = min(max((value - window.lowerBound) / span, 0), 1)
+            return u * u * (3 - 2 * u)
+        }
+
+        static func mix(_ pair: (Double, Double), _ t: Double) -> Double {
+            pair.0 + (pair.1 - pair.0) * t
+        }
+    }
+
     // MARK: - The card as an object in the detail view
 
     enum Object {
@@ -161,30 +226,49 @@ enum Motion {
 
     // MARK: - Tilting the card with the phone
 
+    /// The card gives under the tilt instead of rising to meet it. The edge you
+    /// lower goes away from you, as if a marble had rolled there and pressed
+    /// it in: the shadow pools where it is deepest and the light catches the
+    /// rim opposite. A card that rises to the phone is being displayed; one
+    /// that gives under it is being handled.
     enum Parallax {
         /// Device motion samples per second.
         static let updateInterval: TimeInterval = 1.0 / 60.0
         /// Tilt in radians that maps to the full effect. Beyond this it clamps,
         /// so the card never slides off its own shadow.
         static let range: Double = 0.5
-        /// Low-pass factor applied to each sample. Lower is smoother and later.
-        static let smoothing: Double = 0.12
+        /// The spring on the tilt, per sixtieth of a second. Damping ratio
+        /// -ln(decay) / (2 √stiffness) ≈ 0.41: weight, a small overshoot, and
+        /// no ring that outlasts the gesture.
+        static let stiffness: Double = 0.16
+        static let decay: Double = 0.72
+        /// Seconds for the resting pose to follow a new way of holding the
+        /// phone, so the card settles flat again instead of staying pressed.
+        static let recenter: Double = 3.5
 
-        /// How far the card slides, in points, at full tilt.
-        static let shift: CGFloat = 10
-        /// How far the shadow slides against the card, which is what lifts it.
-        static let shadowCounterShift: CGFloat = 6
         /// Degrees of 3D rotation at full tilt.
-        static let tilt: Double = 5
+        static let tilt: Double = 9
         /// Perspective for that rotation. Smaller is a longer lens.
         static let perspective: CGFloat = 0.5
+        /// How far the card retreats at full tilt, as a fraction of its size.
+        /// Past a few per cent it stops being a press and becomes a zoom.
+        static let sink: CGFloat = 0.03
 
-        /// Peak opacity of the sheen sliding across the card.
-        static let sheenOpacity: Double = 0.16
-        /// Width of the sheen band as a fraction of the card.
-        static let sheenWidth: CGFloat = 0.55
-        /// How far the sheen travels across the card at full tilt.
-        static let sheenTravel: CGFloat = 1.1
+        /// A pressed card has less air under it, so its shadow draws in.
+        /// Radius and drop as fractions of card width.
+        static let pressedShadowRadius: CGFloat = 0.032
+        static let pressedShadowDrop: CGFloat = 0.014
+        /// How far the shadow slides against the tilt, in points.
+        static let shadowCounterShift: CGFloat = 5
+
+        /// The dent under the low point and the rim light opposite it, as
+        /// radii in fractions of the card and peak opacities.
+        static let dentRadius: CGFloat = 0.42
+        static let dentOpacity: Double = 0.3
+        static let rimRadius: CGFloat = 0.52
+        static let rimOpacity: Double = 0.2
+        /// How far from the centre the low point travels at full tilt.
+        static let dentTravel: CGFloat = 0.5
     }
 
     // MARK: - Taste radar

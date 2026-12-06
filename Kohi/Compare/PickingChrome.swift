@@ -65,16 +65,25 @@ struct PickBar: View {
 /// "3 coffees deleted · Undo", for the length of the undo window.
 struct UndoBanner: View {
     let text: String
-    let onUndo: () -> Void
+    var onEdit: (() -> Void)? = nil
+    /// Nil leaves a notice with nothing to take back.
+    var onUndo: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 18) {
             Text(text)
                 .font(Typography.tag)
                 .foregroundStyle(Palette.ink)
-            Button("Undo", action: onUndo)
-                .catalogueLabel()
-                .foregroundStyle(Palette.ink)
+            if let onEdit {
+                Button(Copy.edit, action: onEdit)
+                    .catalogueLabel()
+                    .foregroundStyle(Palette.ink)
+            }
+            if let onUndo {
+                Button("Undo", action: onUndo)
+                    .catalogueLabel()
+                    .foregroundStyle(Palette.ink)
+            }
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 14)

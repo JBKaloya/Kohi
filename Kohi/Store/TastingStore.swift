@@ -46,6 +46,12 @@ final class TastingStore {
         tastings.filter { $0.cardID == cardID }
     }
 
+    /// Alive cups of the same coffee series, newest first.
+    func series(of tasting: Tasting) -> [Tasting] {
+        let root = tasting.seriesID
+        return tastings.filter { $0.seriesID == root }
+    }
+
     /// Whether an id was ever held here, alive or deleted, or imported.
     func knows(_ id: UUID) -> Bool {
         ledger.imported.contains(id)

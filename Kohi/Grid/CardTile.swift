@@ -13,6 +13,9 @@ struct CardTile: View {
     @Environment(StampLibrary.self) private var stamps
     /// 0 while the card is still in the air, 1 once it is lying on the paper.
     @State private var landing: Double = 1
+    /// Landing from the forming tile: already near the paper, and opaque,
+    /// because the photo it formed from is still over it.
+    @State private var formed = false
     @State private var touchdown = 0
     @State private var kohiImage: CGImage?
     @State private var placeholder: CardComposer.Placeholder?
@@ -51,6 +54,11 @@ struct CardTile: View {
                     }
                 }
             }
+            .overlay {
+                if let forming = store.forming, forming.cardID == card.id, forming.stage == .landing {
+                    FormingTile(forming: forming, width: width, isHandoff: true)
+                }
+            }
             .shadow(
                 color: Palette.cardShadow
                     .opacity(Motion.Tile.settle(Motion.Tile.shadowOpacity, landing)),
@@ -63,7 +71,7 @@ struct CardTile: View {
         .matchedTransitionSource(id: card.id, in: namespace)
         .scaleEffect(1 + Motion.Tile.landScale * (1 - landing))
         .offset(y: -Motion.Tile.landLift * (1 - landing))
-        .opacity(Motion.Tile.settle((air: Motion.Tile.landOpacity, rest: 1), landing))
+        .opacity(formed ? 1 : Motion.Tile.settle((air: Motion.Tile.landOpacity, rest: 1), landing))
         .haptic(.landing, trigger: touchdown)
         .animation(Motion.quick, value: kohiImage == nil)
         .task(id: card.id) {
@@ -71,7 +79,8 @@ struct CardTile: View {
                 landing = 1
                 return
             }
-            landing = 0
+            formed = store.forming?.cardID == card.id
+            landing = formed ? Motion.Forming.hover : 0
             withAnimation(Motion.land) { landing = 1 }
             try? await Task.sleep(for: Motion.Tile.touchdown)
             touchdown += 1

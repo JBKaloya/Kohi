@@ -166,10 +166,47 @@ nonisolated enum RecipeRules {
             return borrowed
         }
 
-        let pool = ranked(mine.filter { $0.method == method }, method: method)
-            + ranked(references.filter { $0.method == method }, method: method)
+        let yours = ranked(mine.filter { $0.method == method }, method: method)
+        if yours.isEmpty, let aged = restAgedReference(for: card, method: method, references: references, now: now) {
+            return adjust(aged, for: card, now: now, followsRestAge: true)
+        }
+
+        let offered = references.filter {
+            $0.method == method && !needsItsOwnBrewer.contains($0.referenceID ?? "")
+        }
+        let pool = yours + ranked(offered, method: method)
         guard let base = pool.first else { return nil }
         return adjust(base, for: card, now: now)
+    }
+
+    /// References written for one brewer in particular. They stay in the list
+    /// to pick by hand, but are never offered to someone who may not own one.
+    static let needsItsOwnBrewer: Set<String> = ["cabra-switch"]
+
+    /// La Cabra's V60 recipes by days off roast (Victor Kristensen): fresh
+    /// under 3 weeks, rested 3 to 6, very rested beyond.
+    static let restAgedV60: [(days: ClosedRange<Int>, referenceID: String)] = [
+        (0...20, "cabra-v60-fresh"),
+        (21...42, "cabra-v60-rested"),
+        (43...Int.max, "cabra-v60-very-rested"),
+    ]
+
+    /// The rest-aged recipe for this bag, when one applies. Written for dense,
+    /// lightly roasted coffees, so a medium roast or darker keeps the generic
+    /// pick, and a bag with no roast date is not guessed at.
+    static func restAgedReference(
+        for card: CoffeeCard,
+        method: BrewMethod,
+        references: [Recipe] = ReferenceBase.recipes,
+        now: Date = .now
+    ) -> Recipe? {
+        guard method == .v60, let days = card.daysOffRoast(asOf: now), days >= 0 else { return nil }
+        switch card.roastLevel {
+        case .superLight, .light, .mediumLight, .none: break
+        case .medium, .mediumDark, .dark: return nil
+        }
+        guard let id = restAgedV60.first(where: { $0.days.contains(days) })?.referenceID else { return nil }
+        return references.first { $0.referenceID == id }
     }
 
     /// Mine stays in front of references. Within each side: ratio inside the
@@ -222,14 +259,22 @@ nonisolated enum RecipeRules {
     /// Four rules, each leaving a reason behind: roast level sets the water
     /// temperature and nudges the ratio, decaf goes a step coarser and a touch
     /// cooler, and a coffee still degassing gets a longer bloom.
-    static func adjust(_ base: Recipe, for card: CoffeeCard, now: Date = .now) -> RecipeSuggestion {
+    ///
+    /// A recipe picked for the coffee's rest age already sets its temperature
+    /// and ratio for that age, so `followsRestAge` leaves both as written.
+    static func adjust(
+        _ base: Recipe,
+        for card: CoffeeCard,
+        now: Date = .now,
+        followsRestAge: Bool = false
+    ) -> RecipeSuggestion {
         var recipe = base
         var adjustments: [RecipeAdjustment] = []
         var grindShift = 0
 
         // Temperature, from the roast level — only when the card actually
         // says something, and never on methods whose water is not a choice.
-        let temperatureIsAChoice = base.method != .moka && base.method != .coldBrew
+        let temperatureIsAChoice = base.method != .moka && base.method != .coldBrew && !followsRestAge
         if temperatureIsAChoice, let roast = card.roastLevel {
             let suggested = suggestedTemperature(for: roast, method: base.method)
             if recipe.temperature != suggested {
@@ -245,7 +290,7 @@ nonisolated enum RecipeRules {
         // Ratio, nudged at the ends of the roast scale only. A light roast
         // gives up its sugars more slowly, so it takes slightly more water;
         // a dark roast is already soluble and turns hollow if stretched.
-        if let shift = ratioShift(for: card.roastLevel), let dose = recipe.dose {
+        if !followsRestAge, let shift = ratioShift(for: card.roastLevel), let dose = recipe.dose {
             if let water = recipe.water, let ratio = recipe.ratioValue {
                 let moved = ((dose * (ratio + shift)) / 5).rounded() * 5
                 if moved != water {

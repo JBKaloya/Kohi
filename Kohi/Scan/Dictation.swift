@@ -261,15 +261,26 @@ final class Dictation {
         let input = engine.inputNode
         let format = try await hardwareFormat(on: input)
         bufferGate.withLock { $0 = true }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [bufferGate, requestBox] buffer, _ in
-            guard bufferGate.withLock({ $0 }) else { return }
-            requestBox.append(buffer)
-        }
+        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(gate: bufferGate, box: requestBox))
         hasTap = true
         try engine.start()
         attachRequests()
         watchRouteChanges()
         watchInterruptions()
+    }
+
+    /// AVAudio calls the tap on its realtime queue. A closure written inside
+    /// this `@MainActor` class is main-actor isolated, and Swift checks that
+    /// on every buffer: `_dispatch_assert_queue_fail` on the first one. Built
+    /// here, outside the actor, the block carries no isolation to check.
+    nonisolated private static func tap(
+        gate: OSAllocatedUnfairLock<Bool>,
+        box: RequestHolder
+    ) -> AVAudioNodeTapBlock {
+        { buffer, _ in
+            guard gate.withLock({ $0 }) else { return }
+            box.append(buffer)
+        }
     }
 
     private func attachRequests() {
@@ -400,10 +411,10 @@ final class Dictation {
                 throw DictationError.unavailable
             }
             bufferGate.withLock { $0 = true }
-            engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [bufferGate, requestBox] buffer, _ in
-                guard bufferGate.withLock({ $0 }) else { return }
-                requestBox.append(buffer)
-            }
+            engine.inputNode.installTap(
+                onBus: 0, bufferSize: 1024, format: format,
+                block: Self.tap(gate: bufferGate, box: requestBox)
+            )
             hasTap = true
             if !engine.isRunning { try engine.start() }
             if state == .listening { rollRecognition() }

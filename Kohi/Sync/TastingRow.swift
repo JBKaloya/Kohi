@@ -11,6 +11,9 @@ struct TastingRow: Codable, Sendable, Equatable {
     let user_id: UUID
 
     var card_id: UUID?
+    /// First review of this coffee, when this row is a later cup. No foreign
+    /// key: see migration 0039.
+    var first_tasting_id: UUID?
     var tasted_at: Date
     var coffee: TastedCoffee
     var place: Place?
@@ -46,6 +49,7 @@ struct TastingRow: Codable, Sendable, Equatable {
         id = tasting.id
         user_id = userID
         card_id = tasting.cardID
+        first_tasting_id = tasting.firstTastingID
         tasted_at = tasting.date
         coffee = tasting.coffee
         place = tasting.place
@@ -93,6 +97,7 @@ struct TastingRow: Codable, Sendable, Equatable {
             date: tasted_at,
             context: context,
             cardID: card_id,
+            firstTastingID: first_tasting_id,
             coffee: coffee,
             method: method.flatMap(BrewMethod.init(rawValue:)),
             brewer: brewer.flatMap(BrewerType.init(rawValue:)),
@@ -120,6 +125,7 @@ extension TastingRow {
         id = try c.decode(UUID.self, forKey: .id)
         user_id = try c.decode(UUID.self, forKey: .user_id)
         card_id = try c.decodeIfPresent(UUID.self, forKey: .card_id)
+        first_tasting_id = try c.decodeIfPresent(UUID.self, forKey: .first_tasting_id)
         tasted_at = try c.decode(Date.self, forKey: .tasted_at)
         coffee = try c.decodeIfPresent(TastedCoffee.self, forKey: .coffee) ?? TastedCoffee()
         place = try? c.decodeIfPresent(Place.self, forKey: .place)

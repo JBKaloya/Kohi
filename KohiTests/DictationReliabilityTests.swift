@@ -204,4 +204,17 @@ struct DictationPlistTests {
         }
         #expect(scanned > 20)
     }
+
+    /// 23 November: Dictate under Ask about this comparison killed the app on
+    /// the first buffer. The tap closure was main-actor isolated, and AVAudio
+    /// calls it on its realtime queue (`_dispatch_assert_queue_fail`).
+    @Test func theMicTapIsBuiltOutsideTheMainActor() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let text = try String(contentsOf: root.appending(path: "Kohi/Scan/Dictation.swift"), encoding: .utf8)
+        #expect(text.contains("nonisolated private static func tap("))
+        #expect(text.components(separatedBy: "installTap(").count - 1 == 2)
+        #expect(text.components(separatedBy: "block: Self.tap(gate: bufferGate, box: requestBox)").count - 1 == 2)
+    }
 }

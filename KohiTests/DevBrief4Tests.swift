@@ -348,8 +348,8 @@ struct RecipeFlowScreenTests {
         #expect(object.contains("MagnifyGesture()"))
         #expect(object.contains(".mask(plate)"))
         #expect(object.contains("Motion.Object.zoomTap"))
-        #expect(object.contains("if !zoomed, tilt.isAvailable"))
-        #expect(object.contains("zoomed ? 0 : tilt.roll"))
+        #expect(object.contains("if !zoomed, !reduceMotion, tilt.isAvailable"))
+        #expect(object.contains("zoomed || reduceMotion ? (0, 0) : (tilt.roll, tilt.pitch)"))
         #expect(!object.contains("isZoomed"))
     }
 
