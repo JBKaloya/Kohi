@@ -237,7 +237,9 @@ Les balises sont les pays de l'archive, rayon `2.1 + min(3.2, bags × 0.26)`, et
 
 `Kohi/Profile/OriginStamp.swift`. Les 42 vignettes existantes sont en quadri et texturées : superbes au dos d'une fiche, trop lourdes à onze sur une page de réglages. Le passeport demande **leur autre état** — un trait, une encre, le pays écrit dedans. Même catalogue, même clé ISO, autre rendu. C'est le seul dessin à produire de tout le lot.
 
-Cinq silhouettes (bouclier, octogone, cercle, banderole, losange), un double filet 3 pt / 1,2 pt, le nom en `Typography.tag` capitales centré, le nombre de sachets dessous, et une rotation de quelques degrés pour que la planche ait l'air tamponnée plutôt que posée.
+Cinq silhouettes (bouclier, octogone, cercle, banderole, losange), un double filet 3 pt / 1,2 pt, le nombre de sachets sous le code, et une rotation de quelques degrés pour que la planche ait l'air tamponnée plutôt que posée.
+
+**Écart constaté à l'implémentation.** Le nom du pays était prévu *dans* le tampon. Posé dans une silhouette de 58 pt il tombe autour de six points sur verre — illisible — et « Guatemala » traverse les contours étroits. C'est le code ISO qui va à l'intérieur, en 27 pt dans la boîte de 100, et le nom qui passe dessous en `Typography.tag`. Un vrai tampon porte un code, pas une phrase.
 
 **La silhouette doit être stable d'un lancement à l'autre.** `hashValue` ne l'est pas en Swift. On dérive l'index d'une somme des scalaires Unicode du code ISO :
 
@@ -408,8 +410,8 @@ Chaque étape se pose seule, tests verts, rien à moitié migré à la fin d'une
 
 | # | Étape | Résultat visible |
 |---|---|---|
-| 1 | `Surface` + `SurfaceStore` + câblage + `catalogueLabel` | **aucun pixel ne change** |
-| 2 | `PassportCard`, `CoffeeGlobe`, `OriginStamp`, `PassportStats`, `PassportFacts` | la carte en haut de `ProfileSheet`, sur fond encre |
+| 1 | ✅ `Surface` + `SurfaceStore` + câblage + `catalogueLabel` | **aucun pixel ne change** |
+| 2 | ✅ `PassportCard`, `CoffeeGlobe`, `OriginStamp`, `PassportStats`, `PassportFacts` | la carte en haut de `ProfileSheet`, sur fond encre |
 | 3 | Le nom en quatrième question | une étape de plus à l'onboarding |
 | 4 | `SettingsFold` + regroupement en cinq zones + banc d'essai | `ProfileSheet` restructuré |
 | 5 | `KitRail` | vingt rangées deviennent un rail |

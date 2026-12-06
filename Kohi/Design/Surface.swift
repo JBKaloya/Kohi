@@ -101,6 +101,15 @@ extension View {
             .background(surface.field)
     }
 
+    /// A sheet laid on the ground rather than the ground itself, painted in
+    /// `raised`. Use this for a card: on a paper card sitting on the paper
+    /// page, `field` would be the page's own colour and the card would have no
+    /// edge at all.
+    func surfaceCard(_ surface: Surface) -> some View {
+        environment(\.surface, surface)
+            .background(surface.raised)
+    }
+
     /// The same for a whole screen: the ground runs under the safe area and the
     /// system chrome follows it.
     ///

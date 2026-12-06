@@ -15,6 +15,10 @@ struct ProfileSheet: View {
     @Environment(CardStore.self) private var store
     @Environment(StampLibrary.self) private var stamps
     @Environment(StampRefresh.self) private var refresh
+    @Environment(RoasterStore.self) private var roasters
+    @Environment(TastingStore.self) private var tastings
+    @Environment(LooseBrewStore.self) private var looseBrews
+    @Environment(SurfaceStore.self) private var surfaces
     @Environment(\.appEnvironment) private var appEnvironment
     @Environment(\.dismiss) private var dismiss
 
@@ -33,6 +37,7 @@ struct ProfileSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 34) {
+                    passportSection
                     kitSection
                     filtersSection
                     waterSection
@@ -109,6 +114,34 @@ struct ProfileSheet: View {
 
     private var defaultFilterBrewerID: UUID? {
         setup.equipment(.brewer).first { !$0.resolvedFilterShapes.isEmpty }?.id
+    }
+
+    // MARK: - Passport
+
+    /// The only thing on this sheet that is read rather than changed, so it is
+    /// the only thing above YOUR KIT. An archive with nothing in it has nothing
+    /// to say and the card stays away.
+    @ViewBuilder
+    private var passportSection: some View {
+        let stats = passportStats
+        if !stats.isEmpty {
+            VStack(spacing: 0) {
+                PassportCard(stats: stats)
+                    .surfaceCard(surfaces.passport.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                // TODO(stats): the full read of the archive, brief #11 §2.
+                disabledSoonRow(title: "All coffee stats", systemImage: "chart.bar")
+            }
+        }
+    }
+
+    private var passportStats: PassportStats {
+        PassportStats.make(
+            cards: store.cards,
+            looseBrews: looseBrews.brews,
+            tastings: tastings.tastings,
+            roasters: roasters.roasters
+        )
     }
 
     // MARK: - Kit
