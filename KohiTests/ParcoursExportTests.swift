@@ -153,6 +153,9 @@ struct ParcoursExportTests {
             ("03-setup-entree", 852, .milliseconds(900), false, AnyView(
                 SetupFlowSheet(exportStage: .entry).appEnvironment(emptyWorld)
             )),
+            ("03-setup-nom", 852, .milliseconds(900), false, AnyView(
+                SetupFlowSheet(exportStage: .name).appEnvironment(emptyWorld)
+            )),
             ("03-setup-methode", 852, .milliseconds(900), false, AnyView(
                 SetupFlowSheet(exportStage: .brew).appEnvironment(emptyWorld)
             )),

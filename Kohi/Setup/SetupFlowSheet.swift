@@ -19,6 +19,7 @@ struct SetupFlowSheet: View {
     @State private var bottled: ReferenceBase.Water?
     @State private var additive: ReferenceBase.MineralProduct?
     @State private var paperChoice: PaperChoice?
+    @State private var typedName = ""
     @State private var appeared = false
 
     private enum PaperChoice: String, CaseIterable, Identifiable {
@@ -47,16 +48,23 @@ struct SetupFlowSheet: View {
 
     private enum Stage: Int {
         case entry
+        case name
         case brew
         case grind
         case water
 
+        /// Four questions now. The step rail reads this, so adding a case here
+        /// without touching `Stage.total` is the way to get a rail of three
+        /// marks in front of four screens.
+        static let total = 4
+
         var questionNumber: Int? {
             switch self {
             case .entry: nil
-            case .brew: 1
-            case .grind: 2
-            case .water: 3
+            case .name: 1
+            case .brew: 2
+            case .grind: 3
+            case .water: 4
             }
         }
     }
@@ -64,18 +72,20 @@ struct SetupFlowSheet: View {
     /// Opens one question directly. Used by the parcours export, not by the app.
     enum ExportStage {
         case entry
+        case name
         case brew
         case grind
         case water
     }
 
     init(kitIsEmpty: Bool) {
-        _stage = State(initialValue: kitIsEmpty ? .entry : .brew)
+        _stage = State(initialValue: kitIsEmpty ? .entry : .name)
     }
 
     init(exportStage: ExportStage) {
         let stage: Stage = switch exportStage {
         case .entry: .entry
+        case .name: .name
         case .brew: .brew
         case .grind: .grind
         case .water: .water
@@ -101,20 +111,30 @@ struct SetupFlowSheet: View {
                             .padding(.bottom, 28)
                             .padding(.top, 12)
                     }
-                case .brew:
+                case .name:
                     StepFlow(
                         step: 0,
-                        total: 3,
+                        total: Stage.total,
                         question: questionTitle,
                         onBack: { withAnimation(Motion.snappy) { stage = .entry } },
+                        onClose: close,
+                        onSkip: skip,
+                        onNext: next
+                    ) { nameStep }
+                case .brew:
+                    StepFlow(
+                        step: 1,
+                        total: Stage.total,
+                        question: questionTitle,
+                        onBack: { withAnimation(Motion.snappy) { stage = .name } },
                         onClose: close,
                         onSkip: skip,
                         onNext: next
                     ) { brewStep }
                 case .grind:
                     StepFlow(
-                        step: 1,
-                        total: 3,
+                        step: 2,
+                        total: Stage.total,
                         question: questionTitle,
                         onBack: { withAnimation(Motion.snappy) { stage = .brew } },
                         onClose: close,
@@ -123,8 +143,8 @@ struct SetupFlowSheet: View {
                     ) { grindStep }
                 case .water:
                     StepFlow(
-                        step: 2,
-                        total: 3,
+                        step: 3,
+                        total: Stage.total,
                         question: questionTitle,
                         onBack: { withAnimation(Motion.snappy) { stage = .grind } },
                         onClose: close,
@@ -136,7 +156,12 @@ struct SetupFlowSheet: View {
             }
             .opacity(appeared ? 1 : 0)
             .offset(y: appeared ? 0 : 14)
-            .onAppear { withAnimation(Motion.gentle) { appeared = true } }
+            .onAppear {
+                // Relaunched from Profile, the question shows the name already
+                // on file — otherwise pressing Next would clear a signature.
+                typedName = setup.name
+                withAnimation(Motion.gentle) { appeared = true }
+            }
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
@@ -157,7 +182,7 @@ struct SetupFlowSheet: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let number = stage.questionNumber {
-                StepProgress(step: number - 1, total: 3)
+                StepProgress(step: number - 1, total: Stage.total)
             }
         }
         .frame(minHeight: 44)
@@ -166,9 +191,29 @@ struct SetupFlowSheet: View {
     private var questionTitle: String {
         switch stage {
         case .entry: ""
+        case .name: Copy.whatToCallYou
         case .brew: "How do you brew?"
         case .grind: "What do you grind with?"
         case .water: "What water?"
+        }
+    }
+
+    // MARK: - Name
+
+    /// The only question that asks nothing about equipment, which is why it
+    /// comes first: it is the one a person can answer before unpacking.
+    private var nameStep: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            TextRow(
+                label: Copy.name,
+                text: $typedName,
+                placeholder: Copy.namePlaceholder,
+                presence: .optional
+            )
+            Text(Copy.nameHint)
+                .font(Typography.tag)
+                .foregroundStyle(Palette.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -380,6 +425,10 @@ struct SetupFlowSheet: View {
         switch stage {
         case .entry:
             close()
+        case .name:
+            // Skipping the name writes nothing, not an empty string: a store
+            // that was already signed keeps its signature.
+            withAnimation(Motion.snappy) { stage = .brew }
         case .brew:
             withAnimation(Motion.snappy) { stage = .grind }
         case .grind:
@@ -392,6 +441,9 @@ struct SetupFlowSheet: View {
     private func next() {
         switch stage {
         case .entry:
+            withAnimation(Motion.snappy) { stage = .name }
+        case .name:
+            setup.setName(typedName)
             withAnimation(Motion.snappy) { stage = .brew }
         case .brew:
             commitBrewers()

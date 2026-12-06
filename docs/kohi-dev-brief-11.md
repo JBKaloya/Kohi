@@ -412,9 +412,9 @@ Chaque étape se pose seule, tests verts, rien à moitié migré à la fin d'une
 |---|---|---|
 | 1 | ✅ `Surface` + `SurfaceStore` + câblage + `catalogueLabel` | **aucun pixel ne change** |
 | 2 | ✅ `PassportCard`, `CoffeeGlobe`, `OriginStamp`, `PassportStats`, `PassportFacts` | la carte en haut de `ProfileSheet`, sur fond encre |
-| 3 | Le nom en quatrième question | une étape de plus à l'onboarding |
-| 4 | `SettingsFold` + regroupement en cinq zones + banc d'essai | `ProfileSheet` restructuré |
-| 5 | `KitRail` | vingt rangées deviennent un rail |
-| 6 | Rangs-contrôles | les réglages rejoignent le design system |
+| 3 | ✅ Le nom en quatrième question | une étape de plus à l'onboarding |
+| 4 | ✅ `SettingsFold` + regroupement en cinq zones + banc d'essai | `ProfileSheet` restructuré |
+| 5 | ✅ `KitRail` | vingt rangées deviennent un rail |
+| 6 | ✅ Rangs-contrôles | les réglages rejoignent le design system |
 
 L'étape 1 est volontairement invisible. C'est ce qui rend les étapes 2 et 7 bon marché, et c'est la seule qu'il ne faut pas sauter.

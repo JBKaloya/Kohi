@@ -7,10 +7,53 @@ struct SetupFlowTests {
         SetupStore(files: JSONDocumentStore(filename: "setup-flow-\(UUID().uuidString).json"))
     }
 
-    @Test func skippingTheThreeQuestionsCreatesNothing() {
+    @Test func skippingTheFourQuestionsCreatesNothing() {
         let store = emptyStore()
+        #expect(store.name.isEmpty)
         #expect(store.equipment.isEmpty)
         #expect(store.waterProfiles.isEmpty)
+    }
+
+    /// Brief #11 §3 — the name is the fourth question, and the first asked.
+    @Test func theNameSurvivesARelaunch() {
+        let file = "setup-flow-\(UUID().uuidString).json"
+        let store = SetupStore(files: JSONDocumentStore(filename: file))
+        store.setName("  Jean-Baptiste  ")
+        #expect(store.name == "Jean-Baptiste")
+        store.flush()
+
+        let reopened = SetupStore(files: JSONDocumentStore(filename: file))
+        #expect(reopened.name == "Jean-Baptiste")
+    }
+
+    /// Resetting the kit throws out the equipment, not the person.
+    @Test func resettingTheKitKeepsTheName() {
+        let store = emptyStore()
+        store.setName("JBK")
+        store.add(Equipment(kind: .grinder, brand: "Comandante", model: "C40"))
+        store.resetKit()
+        #expect(store.equipment.isEmpty)
+        #expect(store.name == "JBK")
+    }
+
+    @Test func aBlankAnswerClearsTheName() {
+        let store = emptyStore()
+        store.setName("JBK")
+        store.setName("   ")
+        #expect(store.name.isEmpty)
+    }
+
+    /// A setup file written before this lot has no name in it, and opening it
+    /// must not be an error.
+    @Test func anOlderSetupFileStillOpens() throws {
+        let older = """
+        {"equipment":[],"waterProfiles":[],"calibrations":[],"filterStock":[],"didLiftFilterStock":true}
+        """
+        let snapshot = try JSONDecoder().decode(
+            SetupStore.Snapshot.self,
+            from: Data(older.utf8)
+        )
+        #expect(snapshot.name.isEmpty)
     }
 
     @Test func v60AGrinderAndTapFillTheKit() {

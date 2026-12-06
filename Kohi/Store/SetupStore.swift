@@ -11,6 +11,11 @@ import Supabase
 /// of problem from losing a grinder entry.
 @Observable
 final class SetupStore {
+    /// What to call the person. Asked once at onboarding, and only used by the
+    /// passport so far. It lives here rather than in `UserDefaults` because it
+    /// is the person's own data, not a display preference.
+    private(set) var name: String = ""
+
     private(set) var equipment: [Equipment] = []
     private(set) var waterProfiles: [WaterProfile] = []
     private(set) var calibrations: [GrindCalibration] = []
@@ -24,6 +29,7 @@ final class SetupStore {
     private static let preferredMethodKey = "setup.preferredMethod"
 
     nonisolated struct Snapshot: Codable, Sendable {
+        var name: String = ""
         var equipment: [Equipment] = []
         var waterProfiles: [WaterProfile] = []
         var calibrations: [GrindCalibration] = []
@@ -31,12 +37,14 @@ final class SetupStore {
         var didLiftFilterStock: Bool = false
 
         init(
+            name: String = "",
             equipment: [Equipment] = [],
             waterProfiles: [WaterProfile] = [],
             calibrations: [GrindCalibration] = [],
             filterStock: [FilterStock] = [],
             didLiftFilterStock: Bool = false
         ) {
+            self.name = name
             self.equipment = equipment
             self.waterProfiles = waterProfiles
             self.calibrations = calibrations
@@ -46,6 +54,7 @@ final class SetupStore {
 
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
             equipment = try c.decodeIfPresent([Equipment].self, forKey: .equipment) ?? []
             waterProfiles = try c.decodeIfPresent([WaterProfile].self, forKey: .waterProfiles) ?? []
             calibrations = try c.decodeIfPresent([GrindCalibration].self, forKey: .calibrations) ?? []
@@ -57,6 +66,7 @@ final class SetupStore {
     init(files: JSONDocumentStore<Snapshot> = JSONDocumentStore(filename: "setup.json")) {
         self.files = files
         if let snapshot = files.load() {
+            name = snapshot.name
             equipment = snapshot.equipment
             waterProfiles = snapshot.waterProfiles
             calibrations = snapshot.calibrations
@@ -75,6 +85,15 @@ final class SetupStore {
     }
 
     var kitIsEmpty: Bool { equipment.isEmpty }
+
+    /// Blank clears it, which is how a name is unset — there is no other way in
+    /// and no reason to make one.
+    func setName(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != name else { return }
+        name = trimmed
+        scheduleSave()
+    }
 
     /// First method marked as a default, which is the order onboarding recorded.
     var preferredRecipeMethod: BrewMethod? {
@@ -484,6 +503,7 @@ final class SetupStore {
 
     private func snapshot() -> Snapshot {
         Snapshot(
+            name: name,
             equipment: equipment,
             waterProfiles: waterProfiles,
             calibrations: calibrations,

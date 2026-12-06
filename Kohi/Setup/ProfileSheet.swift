@@ -2,8 +2,14 @@ import SwiftUI
 
 /// The cupboard, the tap, and the account — one paper sheet.
 ///
-/// No Angusta title. The first label is YOUR KIT. Account is a row that opens
-/// the existing system List, and only when Supabase is configured.
+/// No Angusta title. The passport reads first, then five folds, shut. The
+/// order answers how often you come back: the kit changes once a month,
+/// calibration once a season, intelligence once, the account never, and the
+/// test bench is not meant to survive the first release — so it sits last and
+/// says so by being dimmer than everything above it.
+///
+/// Account is a row that opens the existing system List, and only when
+/// Supabase is configured.
 struct ProfileSheet: View {
     @Environment(SetupStore.self) private var setup
     @Environment(LotFlags.self) private var lotFlags
@@ -32,28 +38,29 @@ struct ProfileSheet: View {
     @State private var isShowingAccount = false
     @State private var isShowingFlow = false
     @State private var confirmResetKit = false
+    @State private var openFold: Fold?
+
+    /// The five zones. One is open at a time, and none at the start: the sheet
+    /// opens on the passport and a short table of contents.
+    private enum Fold: Hashable {
+        case kit
+        case calibration
+        case intelligence
+        case account
+        case bench
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 34) {
+                VStack(alignment: .leading, spacing: 10) {
                     passportSection
-                    kitSection
-                    filtersSection
-                    waterSection
-                    defaultsSection
-                    displaySection
-                    grindSection
-                    setUpAgainSection
-                    #if DEBUG
-                    developerSection
-                    #endif
-                    importExportSection
-                    flagsSection
-                    experimentalSection
-                    if account.isAvailable {
-                        accountRow
-                    }
+                        .padding(.bottom, 14)
+                    kitFold
+                    calibrationFold
+                    intelligenceFold
+                    accountFold
+                    benchFold
                 }
                 .padding(.horizontal, 26)
                 .padding(.top, 28)
@@ -119,14 +126,26 @@ struct ProfileSheet: View {
     // MARK: - Passport
 
     /// The only thing on this sheet that is read rather than changed, so it is
-    /// the only thing above YOUR KIT. An archive with nothing in it has nothing
-    /// to say and the card stays away.
+    /// the only thing above the folds.
+    ///
+    /// An archive with nothing in it has nothing to say, but it does not just
+    /// vanish: brief #10's affordance rule says nothing disappears on a
+    /// computed condition without saying why, so the card gives way to the one
+    /// line that explains it.
     @ViewBuilder
     private var passportSection: some View {
         let stats = passportStats
-        if !stats.isEmpty {
+        if stats.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Passport").catalogueLabel()
+                Text("Scan a bag and this fills with the countries you have opened.")
+                    .font(Typography.tag)
+                    .foregroundStyle(Palette.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
             VStack(spacing: 0) {
-                PassportCard(stats: stats)
+                PassportCard(stats: stats, name: setup.name)
                     .surfaceCard(surfaces.passport.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 // TODO(stats): the full read of the archive, brief #11 §2.
@@ -144,32 +163,35 @@ struct ProfileSheet: View {
         )
     }
 
-    // MARK: - Kit
+    // MARK: - My kit
 
-    private var kitSection: some View {
-        SetupSection(title: "Your kit", waiting: "", isEmpty: false) {
-            VStack(spacing: 20) {
-                ForEach(EquipmentKind.allCases) { kind in
-                    let items = setup.equipment(kind)
-                    VStack(spacing: 0) {
-                        ForEach(items) { item in
-                            KitRow(
-                                item: item,
-                                onTap: { editing = item },
-                                onRemove: { setup.delete(item) }
-                            )
-                        }
-                        SetupAddRow(title: "Add a \(kind.label.lowercased())") {
-                            addingKind = kind
-                        }
-                    }
-                }
-                disabledSoonRow(
-                    title: "Add from a photo",
-                    systemImage: "camera"
+    private var kitFold: some View {
+        SettingsFold(title: "My kit", tag: kitTag, open: $openFold, id: .kit) {
+            VStack(alignment: .leading, spacing: 24) {
+                KitRail(
+                    items: setup.equipment,
+                    onEdit: { editing = $0 },
+                    onAdd: { addingKind = $0 }
                 )
+                filtersSection
+                waterSection
+                defaultsSection
             }
         }
+    }
+
+    /// Filters and water stay under the kit for this lot. They are consumables
+    /// rather than equipment, and if that grates in use they will earn their
+    /// own fold — but not before being seen in place.
+    private var kitTag: String {
+        let pieces = setup.equipment.count
+        guard pieces > 0 else { return "nothing yet" }
+        var parts = [pieces == 1 ? "1 piece" : "\(pieces) pieces"]
+        let defaults = methodsWithDefaults.count
+        if defaults > 0 {
+            parts.append(defaults == 1 ? "1 default" : "\(defaults) defaults")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var filtersSection: some View {
@@ -229,24 +251,24 @@ struct ProfileSheet: View {
     private var displaySection: some View {
         SetupSection(title: "Display", waiting: "", isEmpty: false) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(Copy.cards)
-                    .catalogueLabel()
-                HStack(spacing: 8) {
-                    faceChoice(Copy.scans, look: .scan)
-                    faceChoice(Copy.kohiCards, look: .kohi)
+                cyclingRow(
+                    label: Copy.cards,
+                    value: looks.global == .scan ? Copy.scans : Copy.kohiCards
+                ) {
+                    looks.global = looks.global == .scan ? .kohi : .scan
                 }
                 Text(Copy.kohiCardsSubtitle)
                     .font(Typography.tag)
                     .foregroundStyle(Palette.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(Copy.cardLayout)
-                    .catalogueLabel()
-                    .padding(.top, 8)
-                HStack(spacing: 8) {
-                    layoutChoice(Copy.layoutLabel, layout: .label)
-                    layoutChoice(Copy.layoutFullBleed, layout: .fullBleed)
+                cyclingRow(
+                    label: Copy.cardLayout,
+                    value: looks.layout == .label ? Copy.layoutLabel : Copy.layoutFullBleed
+                ) {
+                    looks.layout = looks.layout == .label ? .fullBleed : .label
                 }
+                .padding(.top, 8)
 
                 Button {
                     let cards = store.cards
@@ -286,22 +308,53 @@ struct ProfileSheet: View {
         return count == 1 ? "1 card" : "\(count) cards"
     }
 
-    private func layoutChoice(_ title: String, layout: CardLayout) -> some View {
-        Button {
-            looks.layout = layout
-        } label: {
-            CatalogueMark(text: title, isSelected: looks.layout == layout)
+    /// A two-value choice as one row you tap to turn over, the way the colour
+    /// row works in `path-panel`. Two chips side by side spent a line of the
+    /// page saying that one of them was not chosen.
+    private func cyclingRow(label: String, value: String, turn: @escaping () -> Void) -> some View {
+        Button(action: turn) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(label).catalogueLabel()
+                Spacer(minLength: 8)
+                Text(value)
+                    .font(Typography.value)
+                    .foregroundStyle(Palette.ink)
+                    .contentTransition(.numericText())
+            }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .animation(Motion.quick, value: value)
+        .haptic(.step, trigger: value)
     }
 
-    private func faceChoice(_ title: String, look: CardLook) -> some View {
-        Button {
-            looks.global = look
-        } label: {
-            CatalogueMark(text: title, isSelected: looks.global == look)
+    // MARK: - Calibration
+
+    /// The converter and the setup walk are one subject: getting the equipment
+    /// to agree with itself.
+    private var calibrationFold: some View {
+        SettingsFold(title: "Calibration", tag: calibrationTag, open: $openFold, id: .calibration) {
+            VStack(alignment: .leading, spacing: 20) {
+                grindSection
+                Button { isShowingFlow = true } label: {
+                    HStack {
+                        Text("Set up again")
+                            .font(Typography.value)
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
+    }
+
+    private var calibrationTag: String {
+        setup.calibrations.isEmpty ? "not calibrated" : "\(setup.calibrations.count) calibrated"
     }
 
     private var grindSection: some View {
@@ -333,20 +386,69 @@ struct ProfileSheet: View {
         return setup.grinders.map(\.displayName).joined(separator: " ")
     }
 
-    private var setUpAgainSection: some View {
-        SetupSection(title: "Set up again", waiting: "", isEmpty: false) {
-            Button {
-                isShowingFlow = true
-            } label: {
-                HStack {
-                    Text("Set up again")
-                        .font(Typography.value)
-                        .foregroundStyle(Palette.ink)
-                    Spacer()
-                }
-                .padding(.vertical, 4)
+    // MARK: - Intelligence
+
+    /// Two neighbouring lists of the same shape were thirteen identical rows
+    /// with nothing to tell them apart. One fold, and the product flags drop to
+    /// a sub-label under the AI ones.
+    private var intelligenceFold: some View {
+        SettingsFold(title: "Intelligence", tag: intelligenceTag, open: $openFold, id: .intelligence) {
+            VStack(alignment: .leading, spacing: 22) {
+                experimentalSection
+                flagsSection
             }
-            .buttonStyle(.plain)
+        }
+    }
+
+    private var intelligenceTag: String {
+        let on = AIFeature.allCases.filter { flags.isOn($0) }.count
+        return flags.isExperimentalEnabled ? "\(on) on · experimental" : "\(on) on"
+    }
+
+    // MARK: - Account & data
+
+    private var accountFold: some View {
+        SettingsFold(title: "Account & data", tag: accountTag, open: $openFold, id: .account) {
+            VStack(alignment: .leading, spacing: 20) {
+                if account.isAvailable { accountRow }
+                importExportSection
+            }
+        }
+    }
+
+    private var accountTag: String {
+        guard account.isAvailable else { return "on this phone only" }
+        return account.isSignedIn ? "signed in" : "not signed in"
+    }
+
+    // MARK: - Test bench
+
+    /// Last, and dimmed. Neither of these two survives the first release, and
+    /// the page should say so rather than put them in the middle of it.
+    private var benchFold: some View {
+        SettingsFold(title: "Test bench", tag: "not shipping", open: $openFold, id: .bench, isMuted: true) {
+            VStack(alignment: .leading, spacing: 22) {
+                groundSection
+                displaySection
+                #if DEBUG
+                developerSection
+                #endif
+            }
+        }
+    }
+
+    /// The passport's ground, where a ground picker belongs. Both are in the
+    /// app so the choice can be made with a phone in hand rather than argued.
+    private var groundSection: some View {
+        SetupSection(title: "Passport ground", waiting: "", isEmpty: false) {
+            HStack(spacing: 8) {
+                ForEach(Surface.Name.allCases) { name in
+                    Button { surfaces.passport = name } label: {
+                        CatalogueMark(text: name.label, isSelected: surfaces.passport == name)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
     }
 
@@ -416,49 +518,61 @@ struct ProfileSheet: View {
     }
 
     private func flagRow(_ feature: LotFlags.Feature) -> some View {
-        let on = lotFlags.isOn(feature)
-        return Button {
-            lotFlags.setOn(feature, !on)
-            if feature == .flavorOrigin {
-                BrewDiagnosis.useFlavorOrigin = lotFlags.isOn(.flavorOrigin)
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(feature.label)
-                        .font(Typography.value)
-                        .foregroundStyle(Palette.ink)
-                    Spacer()
-                    Text(on ? "On" : "Off")
-                        .font(Typography.tag)
-                        .foregroundStyle(on ? Palette.ink : Palette.inkMuted)
+        switchRow(
+            title: feature.label,
+            fallback: feature.fallback,
+            isOn: Binding(
+                get: { lotFlags.isOn(feature) },
+                set: { on in
+                    lotFlags.setOn(feature, on)
+                    if feature == .flavorOrigin {
+                        BrewDiagnosis.useFlavorOrigin = lotFlags.isOn(.flavorOrigin)
+                    }
                 }
-                Text(feature.fallback)
+            )
+        )
+    }
+
+    /// The row is its own control. Everywhere else in the app a value is a rail
+    /// or a switch you move; only the settings were still a word you tapped.
+    /// The fallback sentence stays — it is the thing that says what is lost.
+    private func switchRow(
+        title: String,
+        fallback: String,
+        isOn: Binding<Bool>,
+        isDisabled: Bool = false
+    ) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(Typography.value)
+                    .foregroundStyle(Palette.ink)
+                Text(fallback)
                     .font(Typography.tag)
                     .foregroundStyle(Palette.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.vertical, 4)
+            Spacer(minLength: 8)
+            // A paused row keeps its switch, visible and dead, with the reason
+            // written beside it — brief #10's affordance rule.
+            LiquidToggle(isOn: isOn, label: title, height: 30)
+                .disabled(isDisabled)
+                .opacity(isDisabled ? 0.45 : 1)
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 4)
     }
 
     private var experimentalSection: some View {
         SetupSection(title: "Experimental AI", waiting: "", isEmpty: false) {
             VStack(alignment: .leading, spacing: 16) {
-                Button {
-                    flags.isExperimentalEnabled.toggle()
-                } label: {
-                    HStack {
-                        Text("Experimental AI")
-                            .font(Typography.value)
-                            .foregroundStyle(Palette.ink)
-                        Spacer()
-                        Text(flags.isExperimentalEnabled ? "On" : "Off")
-                            .font(Typography.tag)
-                            .foregroundStyle(flags.isExperimentalEnabled ? Palette.ink : Palette.inkMuted)
-                    }
-                }
-                .buttonStyle(.plain)
+                switchRow(
+                    title: "Experimental AI",
+                    fallback: "Shows the features that are still being tried.",
+                    isOn: Binding(
+                        get: { flags.isExperimentalEnabled },
+                        set: { flags.isExperimentalEnabled = $0 }
+                    )
+                )
 
                 ForEach(AIFeature.allCases) { feature in
                     if (!feature.isExperimental || flags.isExperimentalEnabled),
@@ -482,30 +596,20 @@ struct ProfileSheet: View {
         }
     }
 
-    @ViewBuilder
     private func featureRow(_ feature: AIFeature) -> some View {
         let paused = flags.reason(feature) == "Paused"
-        Button {
-            guard !paused else { return }
-            flags.setOn(feature, !flags.isOn(feature))
-        } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(feature.label)
-                        .font(Typography.value)
-                        .foregroundStyle(Palette.ink)
-                    Spacer()
-                    Text(flags.isOn(feature) ? "On" : "Off")
-                        .font(Typography.tag)
-                        .foregroundStyle(flags.isOn(feature) ? Palette.ink : Palette.inkMuted)
+        return switchRow(
+            title: feature.label,
+            fallback: paused ? "Paused for everyone right now." : feature.fallback,
+            isOn: Binding(
+                get: { flags.isOn(feature) },
+                set: { on in
+                    guard !paused else { return }
+                    flags.setOn(feature, on)
                 }
-                Text(paused ? "Paused for everyone right now." : feature.fallback)
-                    .font(Typography.tag)
-                    .foregroundStyle(Palette.inkMuted)
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(paused)
+            ),
+            isDisabled: paused
+        )
     }
 
     private var accountRow: some View {

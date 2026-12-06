@@ -47,6 +47,8 @@ Les vues consomment ces tokens. Elles ne redéfinissent pas de couleurs d’arch
 
 Toutes les couleurs d’archive viennent de `Palette`. Rien n’est « presque paper » ailleurs.
 
+**Les six rôles de sol ne se demandent plus à `Palette` vue par vue.** Depuis le lot 11 ils vivent sur [`Surface`](../Kohi/Design/Surface.swift), lu dans l’environnement : `field`, `raised`, `well`, `ink`, `inkMuted`, `hairline`. Une vue qui veut le sol de la page écrit `@Environment(\.surface)`, pas `Palette.paper`. Les deux sols que ce §7 décrit depuis qu’il est écrit, *Archive (papier)* et *Scan (obscur)*, sont `Surface.paper` et `Surface.ink`. **`primary` et `secondary` restent hors du sol** : ils identifient le café A et le café B sur un graphique et ne disent rien d’un fond.
+
 | Token | RGB | Hex approx. | Rôle |
 | --- | --- | --- | --- |
 | `paper` | 0.980, 0.973, 0.957 | `#FAF8F4` | Fond de la grille, du détail, des sheets d’édition |
@@ -292,9 +294,13 @@ En lecture, `RatingDots` dessine les mêmes cinq points en 5 pt, demi compris. L
 
 ## 7. Surfaces
 
+Un sol est un token : [`Surface`](../Kohi/Design/Surface.swift), posé par `.surface(_:)` sur une région, `.surfaceCard(_:)` sur une carte posée dessus (qui peint `raised`, sinon une carte papier sur une page papier n’a aucun bord), `.surfaceScreen(_:)` sur un écran entier. Le défaut de l’environnement est `.paper`, donc toute vue écrite avant le lot 11 garde ses couleurs sans retouche.
+
+> **Dette connue.** `KohiApp` épingle encore la scène à `.preferredColorScheme(.light)`, donc `surfaceScreen` ne fait pas suivre la barre d’état. Ça se lève quand le scan adopte le token (brief #11 §7).
+
 ### Archive (papier)
 
-Grille, détail, edit, brew, place search, attachment detail, **Profil**, onboarding.
+`Surface.paper`. Grille, détail, edit, brew, place search, attachment detail, **Profil**, onboarding.
 
 - Fond `paper`, scroll indicators cachés.
 - Nav inline, titre souvent vide ou catalogue. Toolbar de la grille : wordmark Angusta, fond de barre **caché**.
@@ -304,11 +310,11 @@ Grille, détail, edit, brew, place search, attachment detail, **Profil**, onboar
 
 ### Profil
 
-Feuille papier, grammaire catalogue. Pas de titre Angusta ; le premier label est **YOUR KIT**. L’icône `person.crop.circle` est toujours visible. Compte / sync restent une `List` système ouverte depuis une rangée, seulement si `Supabase.plist` est là.
+Feuille papier, grammaire catalogue. Pas de titre Angusta. **Le premier élément est le passeport**, posé sur son propre sol (`Surface.ink` par défaut, `Paper` au banc d’essai), puis **cinq replis, fermés** : *My kit*, *Calibration*, *Intelligence*, *Account & data*, *Test bench*. L’ordre répond à « à quelle fréquence j’y reviens » ; le banc d’essai est dernier et atténué parce qu’il ne survivra pas à la v1. L’icône `person.crop.circle` est toujours visible. Compte / sync restent une `List` système ouverte depuis une rangée, seulement si `Supabase.plist` est là.
 
 ### Scan (obscur)
 
-Caméra, overlay, review. Fond `scanBackdrop`. Le chrome est blanc / translucide pour laisser l’image porter l’écran.
+`Surface.ink`. Caméra, overlay, review. Fond `scanBackdrop`. Le chrome est blanc / translucide pour laisser l’image porter l’écran.
 
 - Coaching : SF Medium 15, blanc, capsule noire à 34 % d’opacité. Transition opacity + offset 6 pt, spring `snappy`.
 - Shutter : disque blanc 68 pt, anneau blanc 40 % décalé de 6 pt.
@@ -338,6 +344,11 @@ Caméra, overlay, review. Fond `scanBackdrop`. Le chrome est blanc / translucide
 | `GrindPreview` | `Kohi/Design/GrindSample.swift` | Sachet de mouture, bandes G1 en µm, trait 1 mm. |
 | `KitRecallRow` | `Kohi/Design/KitRecallRow.swift` | Ligne `with V60 02 · Comandante C40` + CHANGE sur Today's settings. |
 | `FilterStockRow` | `Kohi/Setup/KitRow.swift` (`FilterKitRow`) | Papier possédé, même grammaire qu'un `KitRow`. |
+| `SettingsFold` | `Kohi/Setup/SettingsFold.swift` | Une zone de réglages, fermée par défaut. Le rang reste un filet ; ce qui s'ouvre est un **puits** (`surface.well`, corner 8), pas une carte posée dessus. Chevron 8 pt pivoté 90°, ressort `Motion.unfold`. Un seul repli ouvert à la fois. |
+| `KitRail` | `Kohi/Setup/KitRail.swift` | Le kit, une pièce par page, barre segmentée. **Rien ne défile tout seul** : la barre dit où tu es, elle ne minute rien. Dernière page = l'ajout, les six types en marques. |
+| `PassportCard` | `Kohi/Profile/PassportCard.swift` | L'archive en document : nom, globe, tampons, quatre chiffres, un fait tiré à chaque ouverture. Se monte avec `.surfaceCard(_:)`. |
+| `CoffeeGlobe` | `Kohi/Profile/CoffeeGlobe.swift` | La ceinture du café en `Canvas` orthographique. Dérive 7 °/s, encaisse un glissement, pivote vers une origine. Pose calculée depuis la date de l'image, jamais accumulée. |
+| `OriginStamp` | `Kohi/Profile/OriginStamp.swift` | Un pays, tamponné : cinq silhouettes, double filet, le code ISO dedans et le nom dessous. Même catalogue que les 42 stickers d'origine, autre état. |
 | `touchTarget(44)` | `Typography.swift` | Plancher tactile invisible, ne change pas le dessin. |
 
 **Règle d'affordance.** Une affordance ne disparaît jamais sur une condition calculée. Elle s'affiche avec sa raison. Which recipe? et With what ont trois familles : **Pour Over / Immersion / Espresso**. La rangée Filter reste visible : « No paper for a French press ». La rangée Accessories n'apparaît que si des accessoires sont déclarés. Le papier ne se choisit plus sur Today's settings. `DictationField` (Comment, nom de recette) suit la même règle ; Which recipe? n'a pas de Dictate.
@@ -469,6 +480,10 @@ La rangée de formulaire. `FieldChrome` décide le ton ; la vue n’invente pas 
 ### `CatalogueChoice` / `CatalogueMark`
 
 Une seule voix de sélection. Compact = inversion (`TagChip`). Linéaire = filet `ink` + `CatalogueMark` (capsule ink / paper) sur la méta de rangée (provenance, kind). `RecipeRowView.isSelected`, `KitRow.isSelected`, listes de café / brew à choisir. Pas de `checkmark`.
+
+### Le rang est son contrôle
+
+Un réglage ne se tape pas sur un mot. **Un booléen porte un `LiquidToggle`** (hauteur 30 dans une feuille de réglages), avec sa phrase de repli à gauche — c'est elle qui dit ce qu'on perd. Une rangée en pause garde son interrupteur **visible et désactivé**, sa raison écrite à la place du repli : règle d'affordance. **Un choix entre deux valeurs est une rangée qu'on tape pour la retourner**, label en `catalogueLabel` à gauche et valeur en `value` à droite, plutôt que deux chips dont un dit qu'il n'est pas choisi.
 
 ### `BrewList`
 
