@@ -236,6 +236,7 @@ struct DevBrief10SnapshotTests {
             aiEvents: AIEventLog(),
             feedback: AIFeedbackStore(files: JSONFileStore(filename: "feedback-shot10-\(name).json")),
             cardLooks: CardLookStore(defaults: defaults),
+            surfaces: SurfaceStore(defaults: defaults),
             stamps: StampLibrary(),
             stampRefresh: StampRefresh()
         )

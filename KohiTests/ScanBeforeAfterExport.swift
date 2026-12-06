@@ -159,6 +159,7 @@ struct ScanBeforeAfterExport {
             aiEvents: AIEventLog(),
             feedback: AIFeedbackStore(files: JSONFileStore(filename: "feedback-ba-\(name).json")),
             cardLooks: CardLookStore(defaults: defaults),
+            surfaces: SurfaceStore(defaults: defaults),
             stamps: StampLibrary(),
             stampRefresh: StampRefresh()
         )

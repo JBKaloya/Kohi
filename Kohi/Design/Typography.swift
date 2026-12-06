@@ -50,12 +50,12 @@ extension View {
 extension View {
     /// Applies the catalogue label treatment: uppercase, tracked, muted.
     /// `missing` marks a field Save is waiting on.
+    ///
+    /// The muted ink comes from the ground this label is laid on, so the same
+    /// label reads on paper and on ink. A view extension cannot reach the
+    /// environment, hence the modifier.
     func catalogueLabel(missing: Bool = false) -> some View {
-        font(Typography.label)
-            .tracking(Typography.labelTracking)
-            .textCase(.uppercase)
-            .foregroundStyle(missing ? Palette.primary : Palette.inkMuted)
-            .animation(Motion.snappy, value: missing)
+        modifier(CatalogueLabel(missing: missing))
     }
 
     /// Same treatment, growing with Dynamic Type. At the default size it
@@ -65,7 +65,22 @@ extension View {
     }
 }
 
+private struct CatalogueLabel: ViewModifier {
+    @Environment(\.surface) private var surface
+    var missing = false
+
+    func body(content: Content) -> some View {
+        content
+            .font(Typography.label)
+            .tracking(Typography.labelTracking)
+            .textCase(.uppercase)
+            .foregroundStyle(missing ? Palette.primary : surface.inkMuted)
+            .animation(Motion.snappy, value: missing)
+    }
+}
+
 private struct ScalingCatalogueLabel: ViewModifier {
+    @Environment(\.surface) private var surface
     var missing = false
     @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 10
 
@@ -74,7 +89,7 @@ private struct ScalingCatalogueLabel: ViewModifier {
             .font(.system(size: size, weight: .medium, design: .monospaced))
             .tracking(Typography.labelTracking)
             .textCase(.uppercase)
-            .foregroundStyle(missing ? Palette.primary : Palette.inkMuted)
+            .foregroundStyle(missing ? Palette.primary : surface.inkMuted)
             .animation(Motion.snappy, value: missing)
             .lineLimit(2)
             .minimumScaleFactor(0.8)

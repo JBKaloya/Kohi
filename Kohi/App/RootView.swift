@@ -17,6 +17,7 @@ struct RootView: View {
     @State private var aiEvents = AIEventLog()
     @State private var feedback = AIFeedbackStore()
     @State private var cardLooks = CardLookStore()
+    @State private var surfaces = SurfaceStore()
     @State private var stamps = StampLibrary()
     @State private var stampRefresh = StampRefresh()
     @State private var outbox = SyncOutbox()
@@ -66,6 +67,7 @@ struct RootView: View {
             aiEvents: aiEvents,
             feedback: feedback,
             cardLooks: cardLooks,
+            surfaces: surfaces,
             stamps: stamps,
             stampRefresh: stampRefresh
         )

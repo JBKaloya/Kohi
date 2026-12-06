@@ -22,6 +22,7 @@ struct AppEnvironment {
     var aiEvents: AIEventLog
     var feedback: AIFeedbackStore
     var cardLooks: CardLookStore
+    var surfaces: SurfaceStore
     var stamps: StampLibrary
     var stampRefresh: StampRefresh
 }
@@ -57,6 +58,7 @@ extension View {
             .environment(env.aiEvents)
             .environment(env.feedback)
             .environment(env.cardLooks)
+            .environment(env.surfaces)
             .environment(env.stamps)
             .environment(env.stampRefresh)
             .environment(IntentRouter.shared)

@@ -69,6 +69,7 @@ struct ParcoursExportTests {
             aiEvents: AIEventLog(),
             feedback: AIFeedbackStore(files: JSONFileStore(filename: names.feedback)),
             cardLooks: CardLookStore(defaults: defaults),
+            surfaces: SurfaceStore(defaults: defaults),
             stamps: StampLibrary(),
             stampRefresh: StampRefresh()
         )
