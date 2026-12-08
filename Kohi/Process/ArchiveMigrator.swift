@@ -22,7 +22,7 @@ nonisolated enum ArchiveMigrator {
     }
 
     @MainActor
-    static func migrateIfNeeded(cards: CardStore, setup: SetupStore) -> Report {
+    static func migrateIfNeeded(cards: CardStore, setup: SetupStore) {
         var guessed = 0
         if !hasRun {
             let onlyGrinder = setup.grinders.count == 1 ? setup.grinders.first : nil
@@ -52,10 +52,12 @@ nonisolated enum ArchiveMigrator {
             UserDefaults.standard.set(true, forKey: doneKey)
         }
 
-        var report = inspect(cards: cards.cards, grinders: setup.grinders)
-        report.grindersGuessed = guessed
+        // Only read by the log below. It rematches the notes of every brew, so
+        // run at each launch it held the main thread for nothing.
         #if DEBUG
         if ProcessInfo.processInfo.environment["KOHI_MIGRATION_REPORT"] != nil {
+            var report = inspect(cards: cards.cards, grinders: setup.grinders)
+            report.grindersGuessed = guessed
             Log.app.notice(
                 """
                 lot2 migration: \(report.brews) brews, \
@@ -68,7 +70,6 @@ nonisolated enum ArchiveMigrator {
             )
         }
         #endif
-        return report
     }
 
     static func inspect(cards: [CoffeeCard], grinders: [Equipment]) -> Report {

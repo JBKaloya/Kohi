@@ -172,7 +172,7 @@ struct RootView: View {
                 await flags.refresh(client: SupabaseConfig.current)
                 await TesterBuild.resolve()
                 await seedIfNeeded()
-                _ = ArchiveMigrator.migrateIfNeeded(cards: store, setup: setup)
+                ArchiveMigrator.migrateIfNeeded(cards: store, setup: setup)
                 TastingMigrator.importLegacy(cards: store.cards, into: tastings)
                 BrewDiagnosis.useFlavorOrigin = lotFlags.isOn(.flavorOrigin)
                 pendingVoiceNote = BrewVoiceNote.pending()

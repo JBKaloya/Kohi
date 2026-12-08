@@ -29,6 +29,7 @@ enum CardDetailSection: Hashable, Sendable {
     case personalNote
     case actions
     // Brews
+    case brewAgain
     case profile
     case brewLog
     case noBrews
@@ -63,6 +64,7 @@ enum CardDetailSections {
             sections.append(.actions)
         case .brews:
             let hasBrews = !card.brews.isEmpty || !card.homeNotes.isEmpty
+            if !card.brews.isEmpty { sections.append(.brewAgain) }
             if flags.showsProfile && card.brews.count >= 2 { sections.append(.profile) }
             sections.append(hasBrews ? .brewLog : .noBrews)
             if flags.tastedCount > 0 { sections.append(.tastedAt) }

@@ -27,7 +27,10 @@ struct BrewScopeView: View {
             onClose: onClose,
             nextTitle: "Next",
             nextEnabled: true,
-            onNext: onNext
+            onNext: {
+                BrewTiming.willOpenHowMuch()
+                onNext()
+            }
         ) {
             VStack(alignment: .leading, spacing: 28) {
                 JourneyChoiceRow(
@@ -61,7 +64,7 @@ struct BrewScopeView: View {
                     )
                 }
 
-                // Recipe list — no size scaling here; scaling happens on Dial.
+                // Recipe list — recipes as written, here and on How much?.
                 RecipePickerList(
                     card: session.card,
                     method: session.brew.method,
@@ -75,8 +78,13 @@ struct BrewScopeView: View {
                     }
                 ) { recipe in
                     tapCount += 1
+                    BrewTiming.picked()
                     session.apply(recipe: recipe, setup: setup)
                 }
+                // The rail animates its underline. The lists swap at once:
+                // faded, both were on screen together, one over the other.
+                .transaction(value: session.recipeLane) { $0.animation = nil }
+                .transaction(value: session.tab(in: setup)) { $0.animation = nil }
 
                 if let selected = session.nominalRecipe ?? session.recipe {
                     Button(RecipeCreation.isYours(selected) ? Copy.edit : Copy.editACopy) {
@@ -117,7 +125,9 @@ struct BrewScopeView: View {
         }
         .sheet(isPresented: $showEditor) {
             if let selected = session.nominalRecipe ?? session.recipe {
-                StepBuilderSheet.adjusting(draft: selected) { edited in
+                // What is stored, not what this brew made of it: a recipe
+                // opened at two cups must not be saved back at two cups.
+                StepBuilderSheet.adjusting(draft: recipes.recipe(id: selected.id) ?? selected) { edited in
                     tapCount += 1
                     if recipes.recipe(id: edited.id) != nil {
                         recipes.update(edited)

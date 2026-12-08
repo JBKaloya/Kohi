@@ -14,9 +14,19 @@ struct GrindRail: View {
 
     @State private var tracking = false
     @FocusState private var clickFocused: Bool
+    /// What is in the field while it is being typed. The number is kept at
+    /// each key; the text is left alone, or "4," would lose its comma.
+    @State private var typed: String?
+    /// The setting the rail is drawn around. It follows what is typed, not
+    /// the drag: a rail that rescaled under the finger would run away from it.
+    @State private var anchor: Double?
 
     private var span: GrindSpan? {
-        GrindSpan.make(grinder: grinder, method: method, current: setting.value)
+        GrindSpan.make(grinder: grinder, method: method, current: anchor)
+    }
+
+    private func span(around value: Double) -> GrindSpan? {
+        GrindSpan.make(grinder: grinder, method: method, current: value)
     }
 
     private var grade: GrindGrade {
@@ -55,6 +65,8 @@ struct GrindRail: View {
                 }
             }
         }
+        .onAppear { anchor = setting.value }
+        .onChange(of: grinder?.id) { anchor = setting.value }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Grind")
         .accessibilityValue(accessibilityValue)
@@ -103,7 +115,7 @@ struct GrindRail: View {
     private var clickColumn: some View {
         VStack(alignment: .trailing, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                TextField("", text: clickText)
+                TextField("", text: clickText, prompt: Text("—").foregroundStyle(Palette.hairline))
                     .font(Typography.number)
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.trailing)
@@ -128,19 +140,30 @@ struct GrindRail: View {
                 .accessibilityHidden(microns == nil)
         }
         .frame(minWidth: 108)
+        // The field is only as wide as its number, so with none yet there was
+        // nothing to tap: the whole column opens it.
+        .contentShape(Rectangle())
+        .onTapGesture { clickFocused = true }
         .reportsFieldFocus(clickFocused)
+        .onChange(of: clickFocused) { _, focused in
+            if !focused { typed = nil }
+        }
     }
 
     private var clickText: Binding<String> {
         Binding(
             get: {
+                if let typed { return typed }
                 guard let value = setting.value else { return "" }
                 return GrindRange.number(value)
             },
             set: { text in
-                guard let span, let parsed = NumberText.parse(text) else { return }
+                if clickFocused { typed = text }
+                guard let parsed = NumberText.parse(text) else { return }
+                anchor = parsed
                 var next = setting
-                next.setValue(parsed, span: span, grinderId: grinder?.id)
+                next.setValue(parsed, span: span(around: parsed), grinderId: grinder?.id)
+                guard next != setting else { return }
                 setting = next
                 onChange()
             }
@@ -168,10 +191,16 @@ struct GrindRail: View {
                         }
                         if usesClickRail, let span {
                             ForEach(clickMarks(in: span), id: \.self) { value in
-                                let selected = setting.value.map { abs($0 - value) < span.step / 2 } ?? false
                                 Circle()
-                                    .fill(selected ? Palette.ink : Palette.hairline)
-                                    .frame(width: selected ? 8 : 3, height: selected ? 8 : 3)
+                                    .fill(Palette.hairline)
+                                    .frame(width: 3, height: 3)
+                                    .position(x: span.position(of: value) * width, y: 17)
+                            }
+                            // On the setting itself, which may sit between two clicks.
+                            if let value = setting.value {
+                                Circle()
+                                    .fill(Palette.ink)
+                                    .frame(width: 8, height: 8)
                                     .position(x: span.position(of: value) * width, y: 17)
                             }
                         } else {

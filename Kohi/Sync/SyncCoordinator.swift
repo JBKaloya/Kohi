@@ -15,6 +15,8 @@ final class SyncCoordinator: ArchiveChangeSink {
     @ObservationIgnored private weak var account: AccountStore?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    /// Asked for while one was running: an edit made meanwhile goes out after.
+    @ObservationIgnored private var syncAgain = false
     /// Stores that can be re-pushed wholesale on Force Full Backup.
     @ObservationIgnored private var syncableStores: [any SyncableStore] = []
     /// The subset that syncs through the generic flat-record path.
@@ -186,13 +188,17 @@ final class SyncCoordinator: ArchiveChangeSink {
     }
 
     func syncNow() {
-        guard !isSyncing else { return }
+        guard !isSyncing else {
+            syncAgain = true
+            return
+        }
         guard let client = account?.client, account?.isSignedIn == true else { return }
         guard let userID = account?.userID else { return }
 
         syncTask?.cancel()
         syncTask = Task {
             isSyncing = true
+            syncAgain = false
             lastError = nil
             do {
                 let pushGaps = try await push(client: client, userID: userID)
@@ -220,6 +226,7 @@ final class SyncCoordinator: ArchiveChangeSink {
                 }
                 isSyncing = false
             }
+            if syncAgain { pushSoon() }
         }
     }
 
@@ -446,6 +453,7 @@ final class SyncCoordinator: ArchiveChangeSink {
 
                 for id in dirty {
                     if outbox.shouldSkip(kind, id) { continue }
+                    let mark = outbox.mark(kind, id)
                     do {
                         try await store.pushRecords(
                             kind,
@@ -454,7 +462,7 @@ final class SyncCoordinator: ArchiveChangeSink {
                             client: client,
                             userID: userID
                         )
-                        outbox.clearDirty(kind, id)
+                        outbox.clearDirty(kind, id, ifStill: mark)
                         outbox.clearFailure(kind, id)
                     } catch {
                         if let table = SyncSchema.missingRelation(in: error) {

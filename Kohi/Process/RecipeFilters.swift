@@ -79,7 +79,8 @@ nonisolated enum DripperChip: String, CaseIterable, Identifiable, Sendable {
 /// The recipe filters read off the facets, one value each.
 nonisolated struct RecipeFilterState: Equatable, Sendable {
     var dripper: DripperChip?
-    var size: RecipeSize = .cup
+    /// Nil until a cup size is picked: recipes then read as they were written.
+    var size: RecipeSize?
     var roast: RoastBand?
     var origin: RecipeOrigin?
     var profile: RecipeProfileTag?
@@ -91,7 +92,7 @@ nonisolated struct RecipeFilterState: Equatable, Sendable {
 
     init(_ active: ActiveFilters) {
         dripper = active.value(of: RecipeFilters.dripper).flatMap(DripperChip.init(rawValue:))
-        size = active.value(of: RecipeFilters.cup).flatMap(RecipeSize.init(rawValue:)) ?? .cup
+        size = active.value(of: RecipeFilters.cup).flatMap(RecipeSize.init(rawValue:))
         roast = active.value(of: RecipeFilters.roast).flatMap(RoastBand.init(rawValue:))
         origin = active.value(of: RecipeFilters.source).flatMap(RecipeOrigin.init(rawValue:))
         profile = active.value(of: RecipeFilters.profile).flatMap(RecipeProfileTag.init(rawValue:))
@@ -99,7 +100,7 @@ nonisolated struct RecipeFilterState: Equatable, Sendable {
     }
 
     var isActive: Bool {
-        dripper != nil || size != .cup || roast != nil || origin != nil || profile != nil || authorGrinder != nil
+        dripper != nil || size != nil || roast != nil || origin != nil || profile != nil || authorGrinder != nil
     }
 
     /// One rule for every recipe, wherever it comes from.
@@ -129,7 +130,7 @@ nonisolated enum RecipeFilters {
         var facets = [
             FilterFacet(id: source, label: Copy.filterSource, options: options(RecipeOrigin.allCases, \.label)),
             FilterFacet(id: dripper, label: Copy.filterDripper, options: options(DripperChip.allCases, \.label)),
-            // One cup is what every recipe already reads as: not a filter.
+            // Without a size a recipe reads as written; two cups or a batch resize it.
             FilterFacet(id: cup, label: Copy.filterCup, options: options(RecipeSize.allCases.filter { $0 != .cup }, \.label)),
             FilterFacet(id: roast, label: Copy.filterRoast, options: options(RoastBand.allCases, \.label)),
         ]

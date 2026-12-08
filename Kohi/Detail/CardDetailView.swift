@@ -251,6 +251,25 @@ struct CardDetailView: View {
         }
     }
 
+    /// The last brew, the one at the head of the list, redone. Each row keeps
+    /// its own link for an older one.
+    @ViewBuilder
+    private var brewAgain: some View {
+        if let last = live.brews.first {
+            Button { openAgain(from: last) } label: {
+                Text(Copy.brewAgain)
+                    .font(Typography.label)
+                    .tracking(Typography.labelTracking)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Palette.paper)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Palette.ink, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     /// The Brews tab stays visible with nothing in it, and says how to fill it.
     private var noBrews: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -307,6 +326,7 @@ struct CardDetailView: View {
         case .personalNote: personal
         case .actions: actions
         case .profile: CardProfile(card: live, tasted: tastings.tastings(forCard: live.id))
+        case .brewAgain: brewAgain
         case .brewLog: brewLog
         case .noBrews: noBrews
         case .tastedAt:

@@ -23,7 +23,7 @@ struct GridLaunchTests {
 }
 
 struct CardDetailTabTests {
-    private static let brewBlocks: Set<CardDetailSection> = [.profile, .brewLog, .noBrews, .tastedAt]
+    private static let brewBlocks: Set<CardDetailSection> = [.brewAgain, .profile, .brewLog, .noBrews, .tastedAt]
     private static let cardActions: Set<CardDetailSection> = [.actions, .kitPrompt, .recipes]
 
     private static func card(brews: Int) -> CoffeeCard {
@@ -49,7 +49,7 @@ struct CardDetailTabTests {
     @Test func brewsHoldsTheBrewsAndNoCardAction() {
         let sections = CardDetailSections.ordered(for: .brews, card: Self.card(brews: 6), flags: Self.everything)
         #expect(Set(sections).isDisjoint(with: Self.cardActions))
-        #expect(sections == [.profile, .brewLog, .tastedAt])
+        #expect(sections == [.brewAgain, .profile, .brewLog, .tastedAt])
     }
 
     @Test func brewsWithoutABrewSaysSo() {

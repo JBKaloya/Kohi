@@ -87,6 +87,8 @@ struct RollingCounter: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pendingEntry) private var pendingEntry
+    @State private var entryID = UUID()
     /// Whether the keyboard field is on screen. Kept apart from the focus:
     /// focus can only land on a field that already exists, so the field is
     /// shown first and takes focus once it has appeared.
@@ -157,6 +159,7 @@ struct RollingCounter: View {
         .onDisappear {
             holdTask?.cancel()
             flingTask?.cancel()
+            pendingEntry?.end(entryID)
         }
     }
 
@@ -375,10 +378,12 @@ struct RollingCounter: View {
         draft = value.map { range.text($0) } ?? ""
         refused = nil
         editing = true
+        pendingEntry?.begin(entryID) { endEditing() }
     }
 
     private func endEditing() {
         guard editing else { return }
+        pendingEntry?.end(entryID)
         commitDraft()
         editing = false
         focused = false

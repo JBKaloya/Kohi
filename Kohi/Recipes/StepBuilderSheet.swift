@@ -39,8 +39,12 @@ struct StepBuilderSheet: View {
     /// The parts last written, held across total changes so rounding to the
     /// half gram never drifts them.
     @State private var shares: [Double]?
+    /// The ratio a run of dose changes keeps, before rounding.
+    @State private var heldRatio: Double?
     @FocusState private var focus: Field?
     @State private var keyboardUp = false
+    /// The counter being typed in, kept by Save even with the keyboard up.
+    @State private var pendingEntry = PendingEntry()
 
     private enum Field: Hashable {
         case at(UUID), until(UUID)
@@ -167,6 +171,7 @@ struct StepBuilderSheet: View {
             }
         }
         .tint(Palette.ink)
+        .environment(\.pendingEntry, pendingEntry)
         .haptic(.tap, trigger: tapCount)
         #if DEBUG
         .task {
@@ -209,6 +214,8 @@ struct StepBuilderSheet: View {
         Binding(
             get: { PourSplit.ratio(dose: draft.dose, water: RecipeScaling.liquid(of: draft)) },
             set: { ratio in
+                holdShares()
+                heldRatio = ratio
                 draft = PourSplitEditing.settingRatio(ratio, on: draft, countsBloom: countsBloom, shares: shares)
             }
         )
@@ -218,15 +225,34 @@ struct StepBuilderSheet: View {
     private var doseBinding: Binding<Double?> {
         Binding(
             get: { draft.dose },
-            set: { draft = PourSplitEditing.settingDose($0, on: draft, countsBloom: countsBloom, shares: shares) }
+            set: { dose in
+                holdShares()
+                heldRatio = PourSplitEditing.heldRatio(heldRatio, dose: draft.dose, liquid: RecipeScaling.liquid(of: draft))
+                draft = PourSplitEditing.settingDose(
+                    dose,
+                    on: draft,
+                    countsBloom: countsBloom,
+                    shares: shares,
+                    ratio: heldRatio
+                )
+            }
         )
+    }
+
+    /// The parts as they are before a total moves, so a run of changes holds
+    /// those and not what rounding made of them on the way.
+    private func holdShares() {
+        shares = PourSplitEditing.holding(shares, in: draft.steps, countsBloom: countsBloom) ?? shares
     }
 
     /// The water, or the shot out on an espresso. The ratio moves.
     private var liquidBinding: Binding<Double?> {
         Binding(
             get: { draft.method == .espresso ? draft.beverage : draft.water },
-            set: { draft = PourSplitEditing.settingWater($0, on: draft, countsBloom: countsBloom, shares: shares) }
+            set: { water in
+                holdShares()
+                draft = PourSplitEditing.settingWater(water, on: draft, countsBloom: countsBloom, shares: shares)
+            }
         )
     }
 
@@ -789,6 +815,7 @@ struct StepBuilderSheet: View {
     /// This brew only: the recipe goes to the timer, not to Mine.
     private func brewOnce() {
         guard let onBrewOnce else { return }
+        pendingEntry.keep()
         var once = finished(draft)
         once.source = .express
         onBrewOnce(once)
@@ -806,6 +833,7 @@ struct StepBuilderSheet: View {
     }
 
     private func save() {
+        pendingEntry.keep()
         draft.steps.sort { $0.at < $1.at }
         if draft.name.trimmingCharacters(in: .whitespaces).isEmpty {
             draft.name = Recipe.expressTitle(family: draft.method.family)

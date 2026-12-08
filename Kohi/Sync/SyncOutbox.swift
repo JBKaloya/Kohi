@@ -17,10 +17,12 @@ final class SyncOutbox {
 
     @ObservationIgnored private let url: URL
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    /// How many times each row was marked, this launch. Tells a push whether
+    /// the row moved while it was on its way.
+    @ObservationIgnored private var marks: [EntityKind: [UUID: Int]] = [:]
 
-    init() {
-        let support = URL.applicationSupportDirectory
-        url = support.appending(path: "sync.json", directoryHint: .notDirectory)
+    init(url: URL = URL.applicationSupportDirectory.appending(path: "sync.json", directoryHint: .notDirectory)) {
+        self.url = url
         load()
     }
 
@@ -53,7 +55,20 @@ final class SyncOutbox {
 
     func markDirty(_ kind: EntityKind, _ id: UUID) {
         dirty[kind, default: []].insert(id)
+        marks[kind, default: [:]][id, default: 0] += 1
         scheduleSave()
+    }
+
+    /// Read before a push, handed back to `clearDirty` after it.
+    func mark(_ kind: EntityKind, _ id: UUID) -> Int {
+        marks[kind]?[id] ?? 0
+    }
+
+    /// Clears the row only if it was not edited again during the push. An
+    /// edit made meanwhile is not on the server, and stays to be sent.
+    func clearDirty(_ kind: EntityKind, _ id: UUID, ifStill mark: Int) {
+        guard self.mark(kind, id) == mark else { return }
+        clearDirty(kind, id)
     }
 
     func markDeleted(_ kind: EntityKind, _ id: UUID) {

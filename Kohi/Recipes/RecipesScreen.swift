@@ -205,12 +205,12 @@ struct RecipesScreen: View {
             }
         } else {
             ForEach(visibleSuggestions, id: \.card.id) { item in
-                let scaled = RecipeScaling.scaled(item.suggestion.recipe, to: currentFilter.size)
+                let scaled = resized(item.suggestion.recipe)
                 SuggestedRow(
                     suggestion: item.suggestion,
                     title: store.title(for: item.card),
-                    compactLine: scaled.recipe.compactLine,
-                    scaledFrom: scaled.scaledFromLabel ?? "",
+                    compactLine: (scaled?.recipe ?? item.suggestion.recipe).compactLine,
+                    scaledFrom: scaled?.scaledFromLabel ?? "",
                     onOpen: { onOpen?(item.card) }
                 )
             }
@@ -267,12 +267,12 @@ struct RecipesScreen: View {
     }
 
     private func referenceRow(_ recipe: Recipe) -> some View {
-        let scaled = RecipeScaling.scaled(recipe, to: currentFilter.size)
+        let scaled = resized(recipe)
         return RecipeRowView(
-            recipe: scaled.recipe,
+            recipe: scaled?.recipe ?? recipe,
             provenance: RecipeRowView.provenance(of: recipe, under: RecipeTab.reference.label),
             attribution: recipe.attribution,
-            scaledFrom: scaled.scaledFromLabel ?? ""
+            scaledFrom: scaled?.scaledFromLabel ?? ""
         ) {
             opened = OpenedRecipe(
                 recipe: recipe,
@@ -335,14 +335,14 @@ struct RecipesScreen: View {
     }
 
     private func mineRow(_ recipe: Recipe) -> some View {
-        let scaled = RecipeScaling.scaled(recipe, to: currentFilter.size)
+        let scaled = resized(recipe)
         return RecipeRowView(
-            recipe: scaled.recipe,
+            recipe: scaled?.recipe ?? recipe,
             provenance: RecipeRowView.provenance(of: recipe, under: RecipeTab.mine.label),
             attribution: recipe.attribution.isEmpty
                 ? CatalogueDate.happened(recipe.createdAt)
                 : recipe.attribution,
-            scaledFrom: scaled.scaledFromLabel ?? ""
+            scaledFrom: scaled?.scaledFromLabel ?? ""
         ) {
             opened = OpenedRecipe(
                 recipe: recipe,
@@ -395,6 +395,11 @@ struct RecipesScreen: View {
 
     private var currentFilter: RecipeFilterState {
         RecipeFilterState(filters)
+    }
+
+    /// The recipe at the cup size picked in the filters, nil when none is.
+    private func resized(_ recipe: Recipe) -> ScaledRecipe? {
+        currentFilter.size.map { RecipeScaling.scaled(recipe, to: $0) }
     }
 
     private var authorGrinders: [String] {

@@ -191,10 +191,12 @@ nonisolated extension GrindSetting {
         }
     }
 
-    /// Moves the notch from a typed click count.
+    /// A typed setting, kept to one decimal. The detents and the range bound
+    /// what the rail lands on, not what was typed: 4.3 stays 4.3 on a grinder
+    /// counted in clicks, and a number outside its range is not pulled back in.
     mutating func setValue(_ value: Double, span: GrindSpan?, grinderId: UUID?) {
         raw = nil
-        self.value = span?.snap(value) ?? value
+        self.value = max(0, (value * 10).rounded() / 10)
         if let span {
             position = GrindGrade.nearest(position: span.position(of: self.value ?? value)).notch
         }
@@ -244,7 +246,7 @@ nonisolated struct GrindSpan: Equatable, Sendable {
             )
         }
         if let steps = grinder?.stepsPerRotation, steps > 0 {
-            let high = max(Double(steps * 3), current ?? 0)
+            let high = reach(for: current, within: max(Double(steps * 3), current ?? 0))
             return GrindSpan(low: 0, high: high, step: step, unit: unit, band: nil)
         }
         guard let adjustment = grinder?.adjustment else { return nil }
@@ -254,11 +256,19 @@ nonisolated struct GrindSpan: Equatable, Sendable {
         }
         return GrindSpan(
             low: 0,
-            high: max(floor, current ?? 0),
+            high: reach(for: current, within: max(floor, current ?? 0)),
             step: step,
             unit: unit,
             band: nil
         )
+    }
+
+    /// Without a declared range the maker's whole travel is the only bound:
+    /// 240 clicks, on which 4 and 5 are the same point. Once a setting is
+    /// known the rail runs to the first round number above it.
+    static func reach(for current: Double?, within travel: Double) -> Double {
+        guard let current, current > 0 else { return travel }
+        return [10, 20, 40, 80, 160].first { $0 >= current && $0 < travel } ?? travel
     }
 
     func snap(_ value: Double) -> Double {

@@ -9,12 +9,17 @@ nonisolated enum PourSplitEditing {
         _ dose: Double?,
         on draft: Recipe,
         countsBloom: Bool,
-        shares memorized: [Double]? = nil
+        shares memorized: [Double]? = nil,
+        ratio: Double? = nil
     ) -> Recipe {
         var next = draft
         next.dose = dose
-        guard let target = liquid(following: dose, from: draft.dose, liquid: RecipeScaling.liquid(of: draft))
-        else { return next }
+        guard let target = liquid(
+            following: dose,
+            from: draft.dose,
+            liquid: RecipeScaling.liquid(of: draft),
+            holding: ratio
+        ) else { return next }
         return settingLiquid(target, on: next, from: draft, countsBloom: countsBloom, shares: memorized)
     }
 
@@ -33,7 +38,9 @@ nonisolated enum PourSplitEditing {
         return settingLiquid(water, on: draft, from: draft, countsBloom: countsBloom, shares: memorized)
     }
 
-    /// The ratio written: the water comes from the dose.
+    /// The ratio written: the water comes from the dose. The ratio already
+    /// read there changes nothing: 12 g / 200 g reads 1:16.7, and writing
+    /// 16.7 back must not make it 200.5 g.
     static func settingRatio(
         _ ratio: Double?,
         on draft: Recipe,
@@ -41,6 +48,7 @@ nonisolated enum PourSplitEditing {
         shares memorized: [Double]? = nil
     ) -> Recipe {
         guard let ratio, let dose = draft.dose,
+              ratio != PourSplit.ratio(dose: dose, water: RecipeScaling.liquid(of: draft)),
               let liquid = PourSplit.water(dose: dose, ratio: ratio)
         else { return draft }
         return settingWater(liquid, on: draft, countsBloom: countsBloom, shares: memorized)
@@ -63,11 +71,26 @@ nonisolated enum PourSplitEditing {
 
     /// The liquid a new dose carries at the ratio it had. Nil when there is
     /// no ratio yet to keep: no dose before, none now, or no liquid.
-    static func liquid(following dose: Double?, from oldDose: Double?, liquid: Double?) -> Double? {
-        guard let dose, dose > 0, let oldDose, oldDose > 0, let liquid, liquid > 0,
-              dose != oldDose
+    static func liquid(
+        following dose: Double?,
+        from oldDose: Double?,
+        liquid: Double?,
+        holding held: Double? = nil
+    ) -> Double? {
+        guard let dose, dose > 0, dose != oldDose,
+              let ratio = heldRatio(held, dose: oldDose, liquid: liquid)
         else { return nil }
-        return RecipeScaling.roundHalf(liquid / oldDose * dose)
+        return RecipeScaling.roundHalf(ratio * dose)
+    }
+
+    /// The exact ratio a run of dose changes keeps. The water is rounded to
+    /// the half gram at each one, so reading the ratio back off it drifts:
+    /// 12 g / 200 g taken to 15 g a tenth at a time ended on 245 g, not 250.
+    /// The ratio held is dropped once the amounts no longer come from it.
+    static func heldRatio(_ held: Double?, dose: Double?, liquid: Double?) -> Double? {
+        guard let dose, dose > 0, let liquid, liquid > 0 else { return nil }
+        if let held, held > 0, RecipeScaling.roundHalf(held * dose) == liquid { return held }
+        return liquid / dose
     }
 
     /// Split shows on every recipe but espresso. Below two pours it says how

@@ -69,7 +69,7 @@ struct RecipeLiveTests {
         let scope = try source("Recipes/BrewScopeView.swift")
         #expect(scope.contains("RecipeCreation.adjusting(selected)"))
         #expect(scope.contains("recipes.update(edited)"))
-        #expect(scope.contains("StepBuilderSheet.adjusting(draft: selected)"))
+        #expect(scope.contains("StepBuilderSheet.adjusting(draft: recipes.recipe(id: selected.id) ?? selected)"))
     }
 
     // MARK: - Live

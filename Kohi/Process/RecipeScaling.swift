@@ -137,6 +137,27 @@ nonisolated enum RecipeScaling {
         return copy
     }
 
+    /// A recipe at a brew's own amounts: its dose, its water, and the steps
+    /// that reach that water. The dose is the one weighed, not the one the
+    /// water implies: 10 g / 150 g brewed at 12 g / 192 g is 12 g, not 13.
+    ///
+    /// Nil when the water is too far from the recipe's to be an intent.
+    static func fitted(_ recipe: Recipe, to brew: Brew) -> Recipe? {
+        var copy = recipe
+        if let live = liquid(of: brew), let current = liquid(of: recipe), live != current {
+            let factor = live / current
+            guard factorBounds.contains(factor) else { return nil }
+            copy.steps = scalingSteps(recipe.steps, by: factor)
+            if recipe.method == .espresso {
+                copy.beverage = live
+            } else {
+                copy.water = live
+            }
+        }
+        if let dose = brew.dose, dose > 0 { copy.dose = dose }
+        return copy
+    }
+
     /// Presentation scaling for the recipe lists: a nominal recipe shown at a
     /// cup size, with the "scaled from" line that goes under the row.
     static func scaled(_ recipe: Recipe, to size: RecipeSize) -> ScaledRecipe {

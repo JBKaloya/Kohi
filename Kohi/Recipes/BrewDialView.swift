@@ -25,7 +25,10 @@ struct BrewDialView: View {
                 step: session.progressIndex,
                 total: session.progressTotal,
                 question: Copy.howMuch,
-                onBack: onBack,
+                onBack: {
+                    resizeNow()
+                    onBack()
+                },
                 onClose: onClose,
                 bottom: AnyView(brewBar),
                 sheetLift: lift
@@ -59,6 +62,7 @@ struct BrewDialView: View {
             .padding(.bottom, 24)
         }
         .onAppear {
+            BrewTiming.didOpenHowMuch()
             BrewPrefill.ensureMatchingBrewer(on: &session.brew, setup: setup)
         }
         .onDisappear { resizeTask?.cancel() }
@@ -71,7 +75,10 @@ struct BrewDialView: View {
     private var brewBar: some View {
         VStack(spacing: 0) {
             if !session.logsElsewhere {
-                Button(action: onAlreadyBrewed) {
+                Button {
+                    resizeNow()
+                    onAlreadyBrewed()
+                } label: {
                     Text(Copy.logWithoutTimer)
                         .catalogueLabel()
                         .foregroundStyle(Palette.paper)
@@ -81,6 +88,7 @@ struct BrewDialView: View {
                 .padding(.top, 8)
             }
             SwipeToStart(lift: $lift) {
+                resizeNow()
                 withAnimation(Motion.Lift.commit) { onBrewNow() }
             }
         }
@@ -104,39 +112,20 @@ struct BrewDialView: View {
         }
     }
 
+    /// Written here as in the editor: the dose stays and the water follows.
     private var ratioRow: some View {
-        HStack {
-            Text("Ratio").catalogueLabel()
-            Spacer()
-            if let scaled = ratioScaled {
-                HStack(spacing: 0) {
-                    Text("1:")
-                        .font(.system(size: 20))
-                        .foregroundStyle(Palette.ink)
-                    RollingDigits(
-                        counts: RollMath.counts(of: scaled, places: 4),
-                        bases: Array(repeating: 10, count: 4),
-                        show: RollMath.shownPlaces(scaled: scaled, decimals: 1, places: 4),
-                        separators: [0: "."],
-                        cell: 28,
-                        fontSize: 20
-                    )
+        RollingCounter(
+            Copy.ratioOneTo,
+            value: Binding(
+                get: { session.ratio },
+                set: { ratio in
+                    session.set(ratio: ratio)
+                    scheduleResize()
                 }
-            } else {
-                Text("—")
-                    .font(.system(size: 20))
-                    .foregroundStyle(Palette.hairline)
-            }
-        }
-        .frame(height: 44)
-        .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
-    }
-
-    private var ratioScaled: Int? {
-        guard let dose = session.brew.dose, dose > 0,
-              let liquid = session.brew.water ?? session.brew.beverage, liquid > 0
-        else { return nil }
-        return Int(((liquid / dose) * 10).rounded())
+            ),
+            range: .ratio,
+            placeholder: "—"
+        )
     }
 
     /// Rinse comes from the paper and the brewer. Preheat and tare are the
@@ -243,20 +232,8 @@ struct BrewDialView: View {
     private var doseBinding: Binding<Double?> {
         Binding(
             get: { session.brew.dose },
-            set: { newDose in
-                let carried = PourSplitEditing.liquid(
-                    following: newDose,
-                    from: session.brew.dose,
-                    liquid: RecipeScaling.liquid(of: session.brew)
-                )
-                session.brew.dose = newDose
-                session.brew.captureSource = .typed
-                guard let carried else { return }
-                if session.brew.method == .espresso {
-                    session.brew.beverage = carried
-                } else {
-                    session.brew.water = carried
-                }
+            set: { dose in
+                session.set(dose: dose)
                 scheduleResize()
             }
         )
@@ -265,21 +242,10 @@ struct BrewDialView: View {
     /// Water (or beverage out, on espresso). Writing it resizes the attached
     /// recipe through `BrewSession`, which owns the nominal baseline.
     private var waterBinding: Binding<Double?> {
-        if session.brew.method == .espresso {
-            return Binding(
-                get: { session.brew.beverage },
-                set: { newVal in
-                    session.brew.beverage = newVal
-                    session.brew.captureSource = .typed
-                    scheduleResize()
-                }
-            )
-        }
-        return Binding(
-            get: { session.brew.water },
-            set: { newVal in
-                session.brew.water = newVal
-                session.brew.captureSource = .typed
+        Binding(
+            get: { session.brew.method == .espresso ? session.brew.beverage : session.brew.water },
+            set: { liquid in
+                session.set(liquid: liquid)
                 scheduleResize()
             }
         )
@@ -292,8 +258,17 @@ struct BrewDialView: View {
         resizeTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
+            resizeTask = nil
             session.resizeRecipeToBrew()
         }
+    }
+
+    /// Leaving within the pause above keeps the change instead of dropping it.
+    private func resizeNow() {
+        guard let pending = resizeTask else { return }
+        pending.cancel()
+        resizeTask = nil
+        session.resizeRecipeToBrew()
     }
 
     /// Confirmation line, shown only when the sequence actually moved off the

@@ -150,15 +150,9 @@ final class BrewSession: Identifiable {
             // Scale the non-rinse steps when the brew's numbers differ from
             // the snapshot. RecipeScaling refuses an absurd factor, so a
             // half-typed digit in the water field leaves the sequence alone.
-            if let live = RecipeScaling.liquid(of: brew),
-               let resized = RecipeScaling.rescaled(fromSnapshot, toLiquid: live)
-            {
-                base = resized
-            } else {
-                base = fromSnapshot
-            }
+            base = RecipeScaling.fitted(fromSnapshot, to: brew) ?? fromSnapshot
         } else if let recipe {
-            base = RecipeScaling.scaled(recipe, to: size).recipe
+            base = RecipeScaling.fitted(recipe, to: brew) ?? recipe
         } else {
             base = BrewPrefill.timerRecipe(from: brew, named: brew.recipeName ?? card.name)
         }
@@ -201,14 +195,13 @@ final class BrewSession: Identifiable {
         goToDial()
     }
 
+    /// A recipe picked from the list opens How much? at its own dose and
+    /// water. Nobody chose a cup size on the way here, so none is applied:
+    /// 12 g / 200 g used to open at 15 g / 250 g.
     func apply(recipe: Recipe, setup: SetupStore) {
         adopt(recipe: recipe)
-        brew = BrewPrefill.seed(
-            card: card,
-            recipe: recipe,
-            size: size,
-            setup: setup
-        )
+        size = RecipeSize.inferred(from: recipe.water)
+        brew = BrewPrefill.seed(card: card, recipe: recipe, setup: setup)
     }
 
     /// A recipe you just created: its numbers are the ones you typed, so it
@@ -245,12 +238,53 @@ final class BrewSession: Identifiable {
     /// to "200" must not rewrite the sequence.
     func resizeRecipeToBrew() {
         guard let nominal = nominalRecipe,
-              let live = RecipeScaling.liquid(of: brew),
-              let resized = RecipeScaling.rescaled(nominal, toLiquid: live)
+              RecipeScaling.liquid(of: brew) != nil,
+              let resized = RecipeScaling.fitted(nominal, to: brew)
         else { return }
         recipe = resized
         brew.recipeSnapshot = resized.brewLink().snapshot
         brew.recipeName = resized.name
+    }
+
+    // MARK: - How much?
+
+    /// The ratio a run of dose changes keeps, before rounding.
+    private var heldRatio: Double?
+
+    /// The ratio as it reads on How much?, to one decimal.
+    var ratio: Double? {
+        PourSplit.ratio(dose: brew.dose, water: RecipeScaling.liquid(of: brew))
+    }
+
+    /// The dose carries the water at the same ratio: 15 g to 10 g at 1:15 is
+    /// 150 g, the parts unchanged.
+    func set(dose: Double?) {
+        let liquid = RecipeScaling.liquid(of: brew)
+        heldRatio = PourSplitEditing.heldRatio(heldRatio, dose: brew.dose, liquid: liquid)
+        let carried = PourSplitEditing.liquid(following: dose, from: brew.dose, liquid: liquid, holding: heldRatio)
+        brew.dose = dose
+        brew.captureSource = .typed
+        if let carried { set(liquid: carried) }
+    }
+
+    /// The water, or the shot out on an espresso. The dose stays; the ratio moves.
+    func set(liquid: Double?) {
+        if brew.method == .espresso {
+            brew.beverage = liquid
+        } else {
+            brew.water = liquid
+        }
+        brew.captureSource = .typed
+    }
+
+    /// The ratio written: the dose stays and the water follows. The ratio
+    /// already read there changes nothing.
+    func set(ratio: Double?) {
+        guard let ratio, ratio != self.ratio, let dose = brew.dose,
+              let liquid = PourSplit.water(dose: dose, ratio: ratio)
+        else { return }
+        heldRatio = ratio
+        set(liquid: liquid)
     }
 
     func undoLastApplication() {

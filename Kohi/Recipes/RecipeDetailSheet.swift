@@ -2,15 +2,38 @@ import SwiftUI
 
 /// A recipe as a page: parameters, steps, then brew this coffee.
 struct RecipeDetailSheet: View {
-    let recipe: Recipe
-    var scaled: ScaledRecipe? = nil
-    var adjustments: [RecipeAdjustment] = []
+    /// The recipe as it was when the page opened.
+    private let opened: Recipe
+    private let openedScaled: ScaledRecipe?
+    var adjustments: [RecipeAdjustment]
     var provenance: RecipeProvenance?
     var inYourTerms: String?
-    var forYourGrinder: ForYourGrinder?
+    private let openedGrinder: ForYourGrinder?
     var card: CoffeeCard?
     var onUse: ((Recipe, RecipeSize?) -> Void)?
     var onDelete: (() -> Void)?
+
+    init(
+        recipe: Recipe,
+        scaled: ScaledRecipe? = nil,
+        adjustments: [RecipeAdjustment] = [],
+        provenance: RecipeProvenance? = nil,
+        inYourTerms: String? = nil,
+        forYourGrinder: ForYourGrinder? = nil,
+        card: CoffeeCard? = nil,
+        onUse: ((Recipe, RecipeSize?) -> Void)? = nil,
+        onDelete: (() -> Void)? = nil
+    ) {
+        self.opened = recipe
+        self.openedScaled = scaled
+        self.adjustments = adjustments
+        self.provenance = provenance
+        self.inYourTerms = inYourTerms
+        self.openedGrinder = forYourGrinder
+        self.card = card
+        self.onUse = onUse
+        self.onDelete = onDelete
+    }
 
     @Environment(CardStore.self) private var store
     @Environment(SetupStore.self) private var setup
@@ -30,6 +53,29 @@ struct RecipeDetailSheet: View {
     @State private var showProfile = false
     @State private var editingCopy: Recipe?
     @State private var isEditingMine = false
+
+    /// Edited since the page opened, here or from the brew: the page reads
+    /// what was saved instead of what it was handed.
+    private var edited: Recipe? {
+        RecipePage.edited(opened, in: recipes)
+    }
+
+    private var recipe: Recipe { edited ?? opened }
+
+    private var scaled: ScaledRecipe? {
+        guard let edited else { return openedScaled }
+        return openedScaled.map { RecipeScaling.scaled(edited, to: $0.size) }
+    }
+
+    private var forYourGrinder: ForYourGrinder? {
+        guard let edited, openedGrinder != nil else { return openedGrinder }
+        return GrindConversion.forYourGrinder(
+            recipe: edited,
+            grinder: setup.preferredGrinder(for: edited.method),
+            calibrations: setup.calibrations,
+            shift: 0
+        )
+    }
 
     /// An older recipe may still carry a rinse; it is no longer a step.
     private var shown: Recipe {
@@ -172,10 +218,9 @@ struct RecipeDetailSheet: View {
 
     private func startBrew(with recipe: Recipe? = nil) {
         guard let picked else { return }
-        let using = recipe ?? shown
         flow = BrewSession(
             card: picked,
-            recipe: using,
+            recipe: recipe ?? RecipePage.brewed(self.recipe),
             size: scaled?.isScaled == true ? scaled?.size : nil,
             setup: setup
         )
@@ -539,5 +584,26 @@ struct RecipeCoffeePicker: View {
                 Rectangle().fill(CatalogueChoice.rule(on)).frame(height: 1)
             }
         }
+    }
+}
+
+/// What the recipe page shows and hands to a brew.
+@MainActor
+enum RecipePage {
+    /// The stored recipe, once it is newer than the one the page was given.
+    /// Until then the page keeps its own: a suggestion may carry adjustments
+    /// the stored recipe does not have.
+    static func edited(_ opened: Recipe, in store: RecipeStore) -> Recipe? {
+        guard let stored = store.recipe(id: opened.id), stored.updatedAt > opened.updatedAt else { return nil }
+        return stored
+    }
+
+    /// The recipe a brew starts from: as written, never at the cup size the
+    /// page shows. The size travels beside it. Handing over the resized copy
+    /// under the original's id is how Edit wrote 15 g / 250 g over 12 g / 200 g.
+    static func brewed(_ recipe: Recipe) -> Recipe {
+        var brewed = recipe
+        brewed.steps.removeAll { $0.action == .rinse }
+        return brewed
     }
 }
