@@ -233,6 +233,10 @@ nonisolated enum Copy {
     static let compareNoAnswer = "Did not answer in time."
     static let compareNothingHeard = "Nothing heard."
     static let saveAsRecipe = "Save as recipe"
+    static func updateRecipeTitle(_ name: String) -> String { "Update \u{201C}\(name)\u{201D} too?" }
+    static let updateRecipeMessage = "This brew changed the steps or the amounts. The recipe can take them, or keep its own."
+    static let updateTheRecipe = "Update the recipe"
+    static let onlyThisBrew = "Only this brew"
     static let shareDictations = "Share dictations to improve Kohi"
     static let startABrew = "Start a brew"
     static let repeatLast = "Repeat last"

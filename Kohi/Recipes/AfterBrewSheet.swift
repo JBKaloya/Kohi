@@ -23,6 +23,8 @@ struct AfterBrewSheet: View {
 
     @State private var showCompare = false
     @State private var showStepEditor = false
+    /// The recipe as Save would update it, while the question is asked.
+    @State private var recipeOffer: Recipe?
     @State private var tapCount = 0
     @State private var saveTrigger = 0
     @State private var savedAsRecipe = false
@@ -132,6 +134,23 @@ struct AfterBrewSheet: View {
                 showStepEditor = false
             }
             .appEnvironment(appEnvironment)
+        }
+        .alert(
+            recipeOffer.map { Copy.updateRecipeTitle($0.name) } ?? "",
+            isPresented: Binding(get: { recipeOffer != nil }, set: { if !$0 { recipeOffer = nil } }),
+            presenting: recipeOffer
+        ) { offer in
+            Button(Copy.updateTheRecipe) {
+                recipes.update(offer)
+                recipeOffer = nil
+                commitSave()
+            }
+            Button(Copy.onlyThisBrew, role: .cancel) {
+                recipeOffer = nil
+                commitSave()
+            }
+        } message: { _ in
+            Text(Copy.updateRecipeMessage)
         }
         .sheet(item: $comparison, onDismiss: {
             if !comparisonAnswered, let dismissed = lastComparison {
@@ -300,7 +319,7 @@ struct AfterBrewSheet: View {
                     .catalogueLabel()
             }
         ) {
-            let rows = session.brew.actualSteps.isEmpty ? session.brew.plannedSteps : session.brew.actualSteps
+            let rows = BrewStepsDraft.shown(for: session.brew)
             let muted = session.brew.actualSource == .none
             VStack(alignment: .leading, spacing: 8) {
                 if isTranscribingNote {
@@ -443,46 +462,15 @@ struct AfterBrewSheet: View {
     }
 
     private var editedRecipe: Recipe {
-        var recipe = RecipeRules.recipe(
-            from: session.brew,
+        BrewStepsDraft.recipe(
+            for: session.brew,
             card: card,
-            source: .express,
-            name: session.brew.recipeName
+            fallbackName: Recipe.expressTitle(family: session.tab(in: setup))
         )
-        if recipe.steps.isEmpty {
-            recipe.steps = session.brew.plannedSteps.map {
-                RecipeStep(
-                    at: $0.at,
-                    action: $0.action,
-                    targetMass: $0.mass ?? $0.targetMass,
-                    untilSeconds: $0.targetAt,
-                    note: $0.note,
-                    agitation: $0.agitation
-                )
-            }
-        }
-        if recipe.name.isEmpty {
-            recipe.name = Recipe.expressTitle(family: session.tab(in: setup))
-        }
-        return recipe
     }
 
     private func applyEdited(_ recipe: Recipe) {
-        session.brew.actualSteps = recipe.steps.enumerated().map { index, step in
-            BrewStep(
-                index: index,
-                action: step.action,
-                at: step.at,
-                mass: step.targetMass,
-                targetAt: step.at,
-                targetMass: step.targetMass,
-                note: step.note,
-                agitation: step.agitation
-            )
-        }
-        session.brew.recipeName = recipe.name
-        session.brew.actualSource = .edited
-        session.brew.refreshPourRates()
+        BrewStepsDraft.apply(recipe, to: &session.brew)
     }
 
     private var sensory: some View {
@@ -673,7 +661,18 @@ struct AfterBrewSheet: View {
         )
     }
 
+    /// A brew that corrected the recipe it came from asks first whether the
+    /// recipe takes the corrections. Either answer saves the brew.
     private func save() {
+        let stored = session.brew.recipeID.flatMap { recipes.recipe(id: $0) }
+        if let offer = RecipeUpdateOffer.proposal(for: session.brew, opening: session.openingPlan, stored: stored) {
+            recipeOffer = offer
+            return
+        }
+        commitSave()
+    }
+
+    private func commitSave() {
         saveTrigger += 1
         TastingIntent.prefill(&session.brew, from: confirmedTasting)
         let frozen = SuggestedCorrection.fallback(

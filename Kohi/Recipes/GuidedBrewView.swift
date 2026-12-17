@@ -429,6 +429,9 @@ struct GuidedBrewView: View {
     }
 
     private func seedPlan() {
+        // The timer writes what is done. Steps carried in from an earlier
+        // brew were a plan, and the timer's own used to land after them.
+        if brew.actualSource == .none { brew.steps = [] }
         brew.plannedSteps = steps.enumerated().map { index, step in
             BrewStep(
                 index: index,

@@ -15,6 +15,10 @@ final class BrewSession: Identifiable {
     /// each keystroke compound on the last one, which is how a 150 g rinse
     /// reached 60 kg. Set it through `adopt(recipe:)`.
     private(set) var nominalRecipe: Recipe?
+    /// The amounts and steps the brew opened on, once its recipe is chosen.
+    /// What moves from here is a correction, and only a correction is
+    /// offered to the recipe at the end.
+    private(set) var openingPlan: RecipeUpdateOffer.Plan?
     var size: RecipeSize
     var brew: Brew
     var step: Step
@@ -107,6 +111,7 @@ final class BrewSession: Identifiable {
         if self.brew.recipeName == nil {
             self.brew.recipeName = recipe?.name ?? suggested?.name
         }
+        self.openingPlan = RecipeUpdateOffer.Plan(brew: self.brew)
     }
 
     /// Launcher, recipe or previous brew, amounts, then the pour when the timer runs.
@@ -202,6 +207,7 @@ final class BrewSession: Identifiable {
         adopt(recipe: recipe)
         size = RecipeSize.inferred(from: recipe.water)
         brew = BrewPrefill.seed(card: card, recipe: recipe, setup: setup)
+        openingPlan = RecipeUpdateOffer.Plan(brew: brew)
     }
 
     /// A recipe you just created: its numbers are the ones you typed, so it
@@ -210,6 +216,7 @@ final class BrewSession: Identifiable {
         adopt(recipe: recipe)
         size = RecipeSize.inferred(from: recipe.water)
         brew = BrewPrefill.seed(card: card, recipe: recipe, setup: setup)
+        openingPlan = RecipeUpdateOffer.Plan(brew: brew)
         recipeLane = .mine
     }
 
@@ -223,6 +230,7 @@ final class BrewSession: Identifiable {
         size = RecipeSize.inferred(from: once.water)
         brew = BrewPrefill.seed(card: card, recipe: once, setup: setup)
         brew.recipeID = nil
+        openingPlan = RecipeUpdateOffer.Plan(brew: brew)
     }
 
     /// The liquid total of the recipe as chosen, before any resizing.
@@ -413,6 +421,7 @@ final class BrewSession: Identifiable {
         brew.water = saved.water
         brew.beverage = saved.beverage
         if let temp = saved.temperature { brew.temperature = temp }
+        openingPlan = RecipeUpdateOffer.Plan(brew: brew)
     }
 
     /// How much? remembers the screen that opened it, so Back returns there.
@@ -454,6 +463,7 @@ final class BrewSession: Identifiable {
             adopt(recipe: nil)
         }
         if brew.recipeName == nil { brew.recipeName = recipe?.name }
+        openingPlan = RecipeUpdateOffer.Plan(brew: brew)
         goToDial()
     }
 

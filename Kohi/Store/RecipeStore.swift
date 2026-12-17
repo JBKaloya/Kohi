@@ -63,6 +63,9 @@ final class RecipeStore {
     @discardableResult
     func save(brew: Brew, from card: CoffeeCard, name: String? = nil) -> Recipe {
         var recipe = RecipeRules.recipe(from: brew, card: card, source: .mine, name: name)
+        // The sequence the Steps editor shows: what was done, or the plan
+        // with its own times when nothing was recorded.
+        recipe.steps = BrewStepsDraft.steps(for: brew)
         recipe.name = name ?? defaultName(for: brew, card: card)
         return add(recipe)
     }

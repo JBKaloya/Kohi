@@ -263,6 +263,11 @@ nonisolated struct Brew: Identifiable, Codable, Hashable, Sendable {
     }
 
     /// A copy that logs the same recipe on a new day, with rating and taste empty.
+    ///
+    /// Nothing has been done yet on the new day, so no step is copied as
+    /// done: the sequence to follow is the recipe snapshot, which keeps each
+    /// step's start, end, notes and accessories. Copying the steps put every
+    /// start back to 0:00, and the timer then added its own after them.
     func again(date: Date = .now) -> Brew {
         Brew(
             date: date,
@@ -281,18 +286,7 @@ nonisolated struct Brew: Identifiable, Codable, Hashable, Sendable {
             waterProfileID: waterProfileID,
             agitation: agitation,
             filterStockId: filterStockId,
-            steps: steps.map {
-                BrewStep(
-                    index: $0.index,
-                    action: $0.action,
-                    at: 0,
-                    mass: nil,
-                    targetAt: $0.targetAt,
-                    targetMass: $0.targetMass,
-                    note: $0.note,
-                    agitation: $0.agitation
-                )
-            },
+            steps: [],
             plannedSteps: plannedSteps,
             actualSource: .none,
             recipeName: recipeName,
