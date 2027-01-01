@@ -92,14 +92,14 @@ nonisolated struct TastedCoffee: Codable, Hashable, Sendable {
 nonisolated extension TastedCoffee {
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        roaster = try c.decodeIfPresent(String.self, forKey: .roaster) ?? ""
+        name = CatalogueText.decoded(try c.decodeIfPresent(String.self, forKey: .name) ?? "")
+        roaster = CatalogueText.decoded(try c.decodeIfPresent(String.self, forKey: .roaster) ?? "")
         roasterId = try c.decodeIfPresent(UUID.self, forKey: .roasterId)
         country = try c.decodeIfPresent(String.self, forKey: .country) ?? ""
         region = try c.decodeIfPresent(String.self, forKey: .region) ?? ""
         farm = try c.decodeIfPresent(String.self, forKey: .farm) ?? ""
         variety = try c.decodeIfPresent(String.self, forKey: .variety) ?? ""
-        process = try c.decodeIfPresent(String.self, forKey: .process) ?? ""
+        process = CatalogueText.process(try c.decodeIfPresent(String.self, forKey: .process) ?? "")
         tastingNotes = try c.decodeIfPresent([String].self, forKey: .tastingNotes) ?? []
         referenceID = try c.decodeIfPresent(String.self, forKey: .referenceID)
     }

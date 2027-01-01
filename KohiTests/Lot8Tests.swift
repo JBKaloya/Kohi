@@ -317,6 +317,126 @@ struct Lot8CoffeeRecipesTests {
     }
 }
 
+struct Lot8CurrencyTests {
+    private func place(_ country: String?) -> Place {
+        Place(name: "Koffee Mameya", address: "", latitude: 0, longitude: 0, country: country)
+    }
+
+    @Test(arguments: ["Japan", "Japon", "JP"])
+    func thePlaceSaysTheCurrency(_ country: String) {
+        #expect(LocalCurrency.currency(for: place(country)) == "JPY")
+    }
+
+    @Test func aPlaceWithoutACountrySaysNothing() {
+        #expect(LocalCurrency.currency(for: place(nil)) == nil)
+        #expect(LocalCurrency.currency(for: nil) == nil)
+    }
+
+    @Test func aCupInTokyoIsNotInPounds() {
+        var draft = TastingDraft()
+        draft.currency = "GBP"
+        draft.choose(place("Japan"), nil)
+        draft.followPlace()
+        #expect(draft.currency == "JPY")
+        #expect(draft.currencyProposal == nil)
+    }
+
+    @Test func aPriceAlreadyThereIsAskedAbout() {
+        var draft = TastingDraft()
+        draft.currency = "GBP"
+        draft.priceText = "3.50"
+        draft.choose(place("Japan"), nil)
+        draft.followPlace()
+        #expect(draft.currency == "GBP")
+        #expect(draft.currencyProposal == "JPY")
+        draft.chooseCurrency("GBP")
+        #expect(draft.currencyProposal == nil)
+    }
+}
+
+struct Lot8TextTests {
+    @Test(arguments: [
+        ("Finca &amp;amp; Co", "Finca & Co"), ("Caf&eacute;", "Café"), ("L&#39;Alch&#xe9;miste", "L'Alchémiste"),
+        ("Salt & Pepper; fine", "Salt & Pepper; fine"), ("A &unknown; B", "A &unknown; B"),
+    ])
+    func entitiesAreDecoded(_ raw: String, _ clean: String) {
+        #expect(CatalogueText.decoded(raw) == clean)
+    }
+
+    @Test func aHeadingReadWithItsValueGoes() {
+        #expect(CatalogueText.process("Process/ *EL5iz: Traditional Washed") == "Traditional Washed")
+        #expect(CatalogueText.process("Washed") == "Washed")
+        #expect(CatalogueText.process("Natural: 72h") == "Natural: 72h")
+    }
+
+    @Test func theBrandIsSaidOnce() {
+        #expect(Equipment(kind: .brewer, brand: "UFO", model: "UFO V03").displayName == "UFO V03")
+        #expect(Equipment(kind: .brewer, brand: "UFO", model: "UFO").displayName == "UFO UFO")
+        #expect(Equipment(kind: .brewer, brand: "Hario", model: "V60").displayName == "Hario V60")
+    }
+
+    @Test func aUFODoesNotTakeAV60Paper() {
+        let ufo = Equipment(kind: .brewer, brand: "UFO", model: "V03")
+        let paper = FilterStock(modelId: "hario-v60-white-jp-tabbed", size: "02", shape: .cone60)
+        #expect(!FilterFit.compatible(paper, with: ufo))
+    }
+}
+
+@MainActor
+struct Lot8KitTests {
+    @Test func adoptingTwiceKeepsOne() {
+        let setup = Lot8.setup()
+        let brewer = setup.adopt(Equipment(kind: .brewer, model: "V60", brewerType: "V60"), asDefaultIfFirstFor: .v60)
+        setup.adopt(Equipment(kind: .brewer, model: "V60", brewerType: "V60"), asDefaultIfFirstFor: .v60)
+        #expect(setup.equipment.count == 1)
+        for _ in 0..<2 {
+            setup.adopt(FilterStock(modelId: "cafec-abaca", size: "4cup"), defaultFor: brewer.id)
+            setup.adopt(WaterProfile(name: "Tap", source: .tap))
+        }
+        #expect(setup.filterStock.count == 1)
+        #expect(setup.waterProfiles.count == 1)
+    }
+
+    @Test func mergingKeepsTheOldestAndMovesTheBrews() {
+        let setup = Lot8.setup()
+        let first = Equipment(kind: .grinder, brand: "1Zpresso", model: "ZP6", createdAt: Date(timeIntervalSince1970: 1))
+        var second = Equipment(kind: .grinder, brand: "1zpresso", model: "ZP6", createdAt: Date(timeIntervalSince1970: 2))
+        second.isDefaultFor = [.v60]
+        second.adjustment = .clicks
+        setup.add(first)
+        setup.add(second)
+        #expect(setup.duplicateGroups.count == 1)
+        let moved = setup.mergeDuplicates()
+        #expect(setup.equipment.map(\.id) == [first.id])
+        #expect(setup.equipment.first?.isDefaultFor == [.v60])
+        #expect(setup.equipment.first?.adjustment == .clicks)
+        var brew = Brew(method: .v60, dose: 15, water: 250, equipmentIDs: [second.id])
+        brew.grind.grinderId = second.id
+        let redirected = KitDuplicates.redirected(brew, moved)
+        #expect(redirected?.equipmentIDs == [first.id])
+        #expect(redirected?.grind.grinderId == first.id)
+        #expect(KitDuplicates.redirected(Brew(method: .v60), moved) == nil)
+    }
+
+    @Test func theRecipesGrindReachesTheBrew() {
+        let setup = Lot8.setup()
+        let zp6 = Equipment(kind: .grinder, brand: "1Zpresso", model: "ZP6 Special", adjustment: .clicks)
+        setup.add(zp6)
+        var card = CoffeeCard(name: "Chelbesa")
+        var last = Brew(method: .v60, dose: 15, water: 250)
+        last.grind = GrindSetting(grinderId: zp6.id, value: 8)
+        card.brews = [last]
+        let recipe = RecipeGrind.setting(5, on: zp6, in: Recipe(name: "R", method: .v60, dose: 15, water: 150, steps: Lot8.steps))
+        #expect(BrewPrefill.seed(card: card, recipe: recipe, setup: setup).grind.value == 5)
+    }
+
+    @Test func twoWatersOfOneNameAreNotTheSame() {
+        let one = WaterProfile(name: "Home", source: .recipe, tds: 60)
+        let two = WaterProfile(name: "Home", source: .recipe, tds: 90)
+        #expect(KitDuplicates.waters([one, two]).isEmpty)
+    }
+}
+
 struct Lot8KeyboardTests {
     /// Seen in the simulator: How much? declared the bar and showed none.
     /// A flow with its own header is hosted wherever it is presented.

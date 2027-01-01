@@ -59,6 +59,22 @@ final class LocalCurrency {
         return currency
     }
 
+    /// The currency of a place, from the country Maps gave it. The name comes
+    /// in the phone's language, so it is looked up in that one, then in
+    /// English and French.
+    nonisolated static func currency(for place: Place?) -> String? {
+        guard let country = place?.country?.trimmingCharacters(in: .whitespaces), !country.isEmpty else { return nil }
+        if country.count == 2 { return currency(forCountry: country) }
+        for language in [Locale.current, Locale(identifier: "en"), Locale(identifier: "fr")] {
+            let match = Locale.Region.isoRegions.first {
+                language.localizedString(forRegionCode: $0.identifier)?
+                    .compare(country, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }
+            if let match { return currency(forCountry: match.identifier) }
+        }
+        return nil
+    }
+
     nonisolated static func proposed(countryCode: String?, phoneCurrency: String?) -> String {
         if let countryCode, let currency = currency(forCountry: countryCode) { return currency }
         if let phoneCurrency, !phoneCurrency.isEmpty { return phoneCurrency.uppercased() }

@@ -361,7 +361,7 @@ struct SetupTests {
             "id", "name", "source", "tds", "calcium", "magnesium", "sodium",
             "bicarbonate", "additiveName", "additiveDose", "mineralProductID",
             "filtrationSystem", "waterBase", "notes", "isDefault",
-            "waterRef", "createdAt", "updatedAt",
+            "waterRef", "createdAt", "updatedAt", "potassium", "drops",
         ]
         let actual = Set(Mirror(reflecting: fullWater()).children.compactMap(\.label))
         #expect(actual.subtracting(mapped).isEmpty, "unmapped WaterProfile properties")

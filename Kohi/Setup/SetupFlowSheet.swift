@@ -21,6 +21,9 @@ struct SetupFlowSheet: View {
     @State private var paperChoice: PaperChoice?
     @State private var typedName = ""
     @State private var appeared = false
+    @State private var ownedFamilies: [BrewerType] = []
+    @State private var ownedGrinder: Equipment?
+    @State private var openingWater: WaterAnswer?
 
     private enum PaperChoice: String, CaseIterable, Identifiable {
         case brand
@@ -159,7 +162,7 @@ struct SetupFlowSheet: View {
             .onAppear {
                 // Relaunched from Profile, the question shows the name already
                 // on file — otherwise pressing Next would clear a signature.
-                typedName = setup.name
+                if !appeared { readKit() }
                 withAnimation(Motion.gentle) { appeared = true }
             }
             .background(Palette.paper.ignoresSafeArea())
@@ -457,12 +460,47 @@ struct SetupFlowSheet: View {
         }
     }
 
+    /// The questions open on the answers already on file. What is left as it
+    /// was is not written again, which is how the kit doubled.
+    private func readKit() {
+        typedName = setup.name
+        guard !setup.isEmpty else { return }
+        ownedFamilies = BrewerType.allCases.filter { owned($0) != nil }
+        selectedFamilies = ownedFamilies
+        ownedGrinder = setup.preferredGrinder(for: setup.preferredRecipeMethod) ?? setup.grinders.first
+        pickedGrinder = ownedGrinder?.grinderRef.flatMap { ReferenceBase.grinder(id: $0) }
+        if pickedGrinder == nil {
+            customBrand = ownedGrinder?.brand ?? ""
+            customModel = ownedGrinder?.model ?? ""
+        }
+        if let water = setup.defaultWaterProfile {
+            waterChoice = water.source == .filtered ? .tap : water.source
+            bottled = ReferenceBase.waters.first { $0.id == water.waterRef }
+            additive = ReferenceBase.mineralProducts.first { $0.id == water.mineralProductID || $0.name == water.additiveName }
+            openingWater = WaterAnswer(choice: waterChoice, bottled: bottled?.id, additive: additive?.id)
+        }
+    }
+
+    private struct WaterAnswer: Equatable {
+        var choice: WaterSource?
+        var bottled: String?
+        var additive: String?
+    }
+
+    private func owned(_ family: BrewerType) -> Equipment? {
+        setup.equipment.first { BrewKit.isCupboard($0.kind) && BrewKit.inferredType(for: $0) == family }
+    }
+
     private func commitBrewers() {
         guard !selectedFamilies.isEmpty else { return }
-        if let first = selectedFamilies.first {
+        if let first = selectedFamilies.first, selectedFamilies != ownedFamilies {
             setup.setPreferredRecipeMethod(first.method)
         }
         for family in selectedFamilies {
+            if let item = owned(family) {
+                commitPaper(for: item, family: family)
+                continue
+            }
             var item = Equipment(
                 kind: family.equipmentKind,
                 brand: "",
@@ -472,9 +510,8 @@ struct SetupFlowSheet: View {
             if family == .espresso {
                 item.kind = .espressoMachine
             }
-            setup.add(item)
-            setup.setDefault(item, for: family.method, on: true)
-            commitPaper(for: item, family: family)
+            let stored = setup.adopt(item, asDefaultIfFirstFor: family.method)
+            commitPaper(for: stored, family: family)
         }
     }
 
@@ -504,7 +541,7 @@ struct SetupFlowSheet: View {
             size: size,
             shape: ReferenceBase.filters.first { $0.id == modelId }?.shape
         )
-        setup.add(stock, defaultFor: brewer.id)
+        setup.adopt(stock, defaultFor: brewer.id)
     }
 
     private func commitGrinder() {
@@ -517,17 +554,21 @@ struct SetupFlowSheet: View {
             guard !brand.isEmpty || !model.isEmpty else { return }
             item = Equipment(kind: .grinder, brand: brand, model: model, adjustment: .clicks)
         }
-        setup.add(item)
+        if let ownedGrinder,
+           ownedGrinder.grinderRef == item.grinderRef,
+           ownedGrinder.displayName == item.displayName { return }
+        let stored = setup.adopt(item, asDefaultIfFirstFor: nil)
         let methods = selectedFamilies.map(\.method)
         let targets = methods.isEmpty ? BrewMethod.allCases : Array(Set(methods))
         for method in targets {
-            setup.setDefault(item, for: method, on: true)
+            setup.setDefault(stored, for: method, on: true)
         }
     }
 
     private func commitWater() {
         guard let waterChoice else { return }
-        var profile: WaterProfile
+        guard WaterAnswer(choice: waterChoice, bottled: bottled?.id, additive: additive?.id) != openingWater else { return }
+        let profile: WaterProfile
         switch waterChoice {
         case .tap, .filtered:
             profile = WaterProfile(name: "Tap", source: .tap)
@@ -545,9 +586,7 @@ struct SetupFlowSheet: View {
                 additiveDose: additive?.dose
             )
         }
-        profile.isDefault = true
-        setup.add(profile)
-        setup.makeDefault(profile)
+        setup.makeDefault(setup.adopt(profile))
     }
 
     private func close() {

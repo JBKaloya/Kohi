@@ -168,7 +168,7 @@ struct CurrencyTests {
         let tasting = try String(contentsOf: DevBrief10.kohiRoot.appending(path: "Tastings/TastingFields.swift"))
         #expect(card.contains("CurrencyPicker(code: $draft.currency)"))
         #expect(!card.contains("currencyPicks"))
-        #expect(tasting.contains("CurrencyPicker(code: $draft.currency)"))
+        #expect(tasting.contains("draft.chooseCurrency($0)"))
         #expect(!tasting.contains("Button(code) { draft.currency = code }"))
     }
 }

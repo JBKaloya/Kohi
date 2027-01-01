@@ -32,7 +32,7 @@ struct ReferenceEquipmentTests {
     }
 
     @Test func theDripperSeedIsSearchable() {
-        #expect(ReferenceBase.brewers.count == 79)
+        #expect(ReferenceBase.brewers.count == 93)
         let origami = ReferenceBase.equipment(kind: .brewer, matching: "Origami")
         #expect(origami.contains { $0.brand == "Origami" })
     }

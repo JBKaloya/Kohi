@@ -75,6 +75,8 @@ nonisolated enum FilterShape: String, Codable, CaseIterable, Identifiable, Senda
         if text.contains("métal") || text.contains("metal") {
             return (nil, [])
         }
+        // "UFO V03" is not a V60 03: its size would pass for one.
+        if text.contains("ufo") { return (nil, [.ufo]) }
         if text.contains("chemex") {
             let size = cupsSize(in: model) ?? cupsSize(in: filter ?? "")
             return (size, [.chemex])

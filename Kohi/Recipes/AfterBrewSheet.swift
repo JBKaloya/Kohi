@@ -26,6 +26,9 @@ struct AfterBrewSheet: View {
     /// The recipe as Save would update it, while the question is asked.
     @State private var recipeOffer: Recipe?
     @State private var tapCount = 0
+    @State private var showsAdvanced = false
+    @State private var filledAtOpen: Set<Measure> = []
+    @AppStorage("kohi.itsDone.measures") private var pinnedMeasures = ""
     @State private var saveTrigger = 0
     @State private var savedAsRecipe = false
     @State private var completenessTrigger = 0
@@ -33,7 +36,6 @@ struct AfterBrewSheet: View {
     @State private var brewBeforeVoice: Brew?
     @State private var isTranscribingNote = false
     @State private var voiceTranscript = ""
-    @FocusState private var timeFocused: Bool
     @FocusState private var commentFocused: Bool
     @State private var fieldFocused = false
     @State private var isEditingSaved = false
@@ -356,9 +358,10 @@ struct AfterBrewSheet: View {
                         }
                     }
                 }
-                ForEach(rows) { step in
+                let names = StepNaming.titles(for: rows)
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(step.action.label)
+                        Text(names[index])
                             .catalogueLabel()
                         if let mass = step.mass ?? step.targetMass {
                             Text("\(GrindRange.number(mass)) g")
@@ -366,7 +369,7 @@ struct AfterBrewSheet: View {
                                 .foregroundStyle(muted ? Palette.inkMuted : Palette.ink)
                         }
                         Spacer()
-                        Text(String(format: "%d:%02d", step.at / 60, step.at % 60))
+                        Text(step.timeLabel)
                             .font(Typography.tag)
                             .foregroundStyle(Palette.inkMuted)
                         if let delta = step.timingDelta, session.brew.actualSource != .none {
@@ -376,6 +379,15 @@ struct AfterBrewSheet: View {
                         }
                         if step.skipped {
                             Text("skipped")
+                                .font(Typography.tag)
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                    }
+                    ForEach(step.valves ?? []) { turn in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(turn.state.label).catalogueLabel()
+                            Spacer()
+                            Text(TimeText.string(step.began + turn.after))
                                 .font(Typography.tag)
                                 .foregroundStyle(Palette.inkMuted)
                         }
@@ -535,48 +547,49 @@ struct AfterBrewSheet: View {
             Text("Time").catalogueLabel()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            TextField(
-                "",
-                text: timeBinding,
-                prompt: Text(Placeholders.text(.brewTime)).foregroundStyle(Palette.hairline)
-            )
-            .formValue()
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .keyboardType(.numbersAndPunctuation)
-            .focused($timeFocused)
-            .reportsFieldFocus(timeFocused)
+            TimeField("Time", seconds: $session.brew.seconds)
         }
     }
 
-    private var timeBinding: Binding<String> {
-        Binding(
-            get: {
-                guard let s = session.brew.seconds, s > 0 else { return "" }
-                return String(format: "%d:%02d", s / 60, s % 60)
-            },
-            set: { text in
-                let parts = text.split(separator: ":")
-                if parts.count == 2, let m = Int(parts[0]), let s = Int(parts[1]) {
-                    session.brew.seconds = m * 60 + s
-                } else {
-                    session.brew.seconds = Int(text)
-                }
+    /// The finer measures, shut until asked. One that is filled, or that was
+    /// chosen to stay in sight, is always on the page.
+    private enum Measure: String, CaseIterable, Identifiable {
+        case tds, yield
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .tds: "TDS"
+            case .yield: "Yield"
             }
-        )
+        }
+    }
+
+    private var pinned: Set<String> { Set(pinnedMeasures.split(separator: ",").map(String.init)) }
+
+    private func isFilled(_ measure: Measure) -> Bool {
+        switch measure {
+        case .tds: session.brew.tds != nil
+        case .yield: session.brew.extractionYield != nil
+        }
+    }
+
+    private func inSight(_ measure: Measure) -> Bool {
+        pinned.contains(measure.rawValue) || filledAtOpen.contains(measure)
     }
 
     @ViewBuilder
-    private var more: some View {
-        VStack(alignment: .leading, spacing: 16) {
+    private func measureRow(_ measure: Measure) -> some View {
+        switch measure {
+        case .tds:
             RollingCounter(
                 "TDS",
                 value: $session.brew.tds,
                 range: .brewTDS,
                 unit: "%",
-                placeholder: Placeholders.text(.brewTDS),
                 labelWidth: 74
             )
+        case .yield:
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 Text("Yield").catalogueLabel().frame(width: 74, alignment: .leading)
                 if let ey = session.brew.extractionYield {
@@ -587,16 +600,56 @@ struct AfterBrewSheet: View {
                     Text("—").font(Typography.value).foregroundStyle(Palette.hairline)
                 }
             }
-            if lotFlags.isOn(.brewCompare) {
-                Button {
-                    tapCount += 1
-                    showCompare = true
-                } label: {
-                    Text("Compare with…").catalogueLabel()
+        }
+    }
+
+    private var more: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(Measure.allCases.filter(inSight)) { measureRow($0) }
+            Button {
+                tapCount += 1
+                withAnimation(Motion.quick) { showsAdvanced.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(Copy.advanced).catalogueLabel()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Palette.inkMuted)
+                        .rotationEffect(.degrees(showsAdvanced ? 90 : 0))
                 }
-                .buttonStyle(.plain)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(showsAdvanced ? "Open" : "Closed")
+            if showsAdvanced {
+                ForEach(Measure.allCases.filter { !inSight($0) }) { measureRow($0) }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(Copy.keepInSight).catalogueLabel()
+                    ChipRail {
+                        ForEach(Measure.allCases) { measure in
+                            TagChip(text: measure.label, isSelected: pinned.contains(measure.rawValue)) {
+                                tapCount += 1
+                                var next = pinned
+                                if next.remove(measure.rawValue) == nil { next.insert(measure.rawValue) }
+                                pinnedMeasures = next.sorted().joined(separator: ",")
+                            }
+                        }
+                    }
+                }
+                if lotFlags.isOn(.brewCompare) {
+                    Button {
+                        tapCount += 1
+                        showCompare = true
+                    } label: {
+                        Text("Compare with…").catalogueLabel()
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
+        // Read once: a row must not jump while its number is being typed.
+        .onAppear { filledAtOpen = Set(Measure.allCases.filter(isFilled)) }
     }
 
     private var dateSection: some View {

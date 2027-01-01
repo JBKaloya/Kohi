@@ -13,12 +13,14 @@ import SwiftUI
 struct ProfileSheet: View {
     @Environment(SetupStore.self) private var setup
     @Environment(LotFlags.self) private var lotFlags
+    @AppStorage(BrewSound.key) private var brewSounds = true
     @Environment(AIFlags.self) private var flags
     @Environment(AIEventLog.self) private var aiEvents
     @Environment(AccountStore.self) private var account
     @Environment(SetupFlowController.self) private var flow
     @Environment(CardLookStore.self) private var looks
     @Environment(CardStore.self) private var store
+    @Environment(RecipeStore.self) private var recipes
     @Environment(StampLibrary.self) private var stamps
     @Environment(StampRefresh.self) private var refresh
     @Environment(RoasterStore.self) private var roasters
@@ -38,6 +40,7 @@ struct ProfileSheet: View {
     @State private var isShowingAccount = false
     @State private var isShowingFlow = false
     @State private var confirmResetKit = false
+    @State private var confirmMerge = false
     @State private var openFold: Fold?
 
     /// The five zones. One is open at a time, and none at the start: the sheet
@@ -173,10 +176,57 @@ struct ProfileSheet: View {
                     onEdit: { editing = $0 },
                     onAdd: { addingKind = $0 }
                 )
+                duplicatesRow
                 filtersSection
                 waterSection
                 defaultsSection
+                switchRow(
+                    title: Copy.brewSounds,
+                    fallback: Copy.brewSoundsDetail,
+                    isOn: $brewSounds
+                )
             }
+        }
+    }
+
+    /// Said, and merged only on a yes.
+    @ViewBuilder
+    private var duplicatesRow: some View {
+        let groups = setup.duplicateGroups
+        if !groups.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Copy.sameKit(groups.map(\.name)))
+                    .font(Typography.tag)
+                    .foregroundStyle(Palette.inkMuted)
+                Button(Copy.mergeDuplicates) { confirmMerge = true }
+                    .catalogueLabel()
+                    .frame(minHeight: 44)
+            }
+            .confirmationDialog(Copy.mergeDuplicates, isPresented: $confirmMerge, titleVisibility: .visible) {
+                Button(Copy.mergeDuplicates) { mergeDuplicates() }
+            } message: {
+                Text(Copy.mergeDuplicatesDetail)
+            }
+        }
+    }
+
+    private func mergeDuplicates() {
+        let moved = setup.mergeDuplicates()
+        guard !moved.isEmpty else { return }
+        for var card in store.cards {
+            var changed = false
+            for index in card.brews.indices {
+                guard let brew = KitDuplicates.redirected(card.brews[index], moved) else { continue }
+                card.brews[index] = brew
+                changed = true
+            }
+            if changed { store.update(card) }
+        }
+        for brew in looseBrews.brews {
+            if let moved = KitDuplicates.redirected(brew, moved) { looseBrews.save(moved) }
+        }
+        for recipe in recipes.recipes {
+            if let moved = KitDuplicates.redirected(recipe, moved) { recipes.update(moved) }
         }
     }
 

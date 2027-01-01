@@ -1191,5 +1191,216 @@
     "note": "Artisan/japonais",
     "source": "Timour 2026-09",
     "status": "à vérifier"
+  },
+  {
+    "id": "dripper-081",
+    "brand": "Hario",
+    "model": "Switch 03",
+    "name": "Hario Switch 03",
+    "family": "hybrid",
+    "bypass": "variable",
+    "filter": "V60 03",
+    "shapes": [
+      "cone60"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-082",
+    "brand": "Hario",
+    "model": "V60 Metal",
+    "name": "Hario V60 Metal",
+    "family": "cone",
+    "bypass": "high",
+    "filter": "V60 02",
+    "shapes": [
+      "cone60"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-083",
+    "brand": "UFO",
+    "model": "V03",
+    "name": "UFO V03",
+    "family": "flat-cone",
+    "bypass": "variable",
+    "filter": "UFO",
+    "shapes": [
+      "ufo"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-084",
+    "brand": "Kalita",
+    "model": "Wave Tsubame 155",
+    "name": "Kalita Wave Tsubame 155",
+    "family": "flat",
+    "bypass": "medium",
+    "filter": "Wave 155",
+    "shapes": [
+      "wave"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-085",
+    "brand": "Origami",
+    "model": "Dripper M",
+    "name": "Origami Dripper M",
+    "family": "cone",
+    "bypass": "high",
+    "filter": "Origami/V60",
+    "shapes": [
+      "cone60",
+      "wave"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-086",
+    "brand": "Goat Story",
+    "model": "GINA",
+    "name": "Goat Story GINA",
+    "family": "hybrid",
+    "bypass": "variable",
+    "filter": "V60 02",
+    "shapes": [
+      "cone60"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-087",
+    "brand": "Saint Anthony Industries",
+    "model": "Phoenix 70",
+    "name": "Saint Anthony Industries Phoenix 70",
+    "family": "cone",
+    "bypass": "high",
+    "filter": "Dédié",
+    "shapes": [
+      "dedicated"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-088",
+    "brand": "Blue Bottle",
+    "model": "Coffee Dripper",
+    "name": "Blue Bottle Coffee Dripper",
+    "family": "flat",
+    "bypass": "medium",
+    "filter": "Dédié",
+    "shapes": [
+      "dedicated"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-089",
+    "brand": "Bee House",
+    "model": "Dripper",
+    "name": "Bee House Dripper",
+    "family": "flat-cone",
+    "bypass": "medium",
+    "filter": "Melitta",
+    "shapes": [
+      "melitta"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-090",
+    "brand": "Espro",
+    "model": "Bloom",
+    "name": "Espro Bloom",
+    "family": "flat",
+    "bypass": "medium",
+    "filter": "Dédié",
+    "shapes": [
+      "dedicated"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-091",
+    "brand": "Munieq",
+    "model": "Tetra Drip",
+    "name": "Munieq Tetra Drip",
+    "family": "cone",
+    "bypass": "high",
+    "filter": "V60",
+    "shapes": [
+      "cone60"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-092",
+    "brand": "OXO",
+    "model": "Pour-Over",
+    "name": "OXO Pour-Over",
+    "family": "flat-cone",
+    "bypass": "medium",
+    "filter": "Melitta 1x2",
+    "shapes": [
+      "melitta"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-093",
+    "brand": "NextLevel",
+    "model": "Pulsar Mini",
+    "name": "NextLevel Pulsar Mini",
+    "family": "no-bypass",
+    "bypass": "very-low",
+    "filter": "Dédié",
+    "shapes": [
+      "dedicated"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
+  },
+  {
+    "id": "dripper-094",
+    "brand": "Weber Workshops",
+    "model": "BIRD",
+    "name": "Weber Workshops BIRD",
+    "family": "immersion",
+    "bypass": "low",
+    "filter": "Dédié",
+    "shapes": [
+      "dedicated"
+    ],
+    "note": "",
+    "source": "Lot 8, sans source publiée",
+    "status": "à vérifier"
   }
 ]

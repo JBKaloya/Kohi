@@ -24,6 +24,43 @@ nonisolated enum WaterSource: String, Codable, CaseIterable, Identifiable, Senda
 /// TDS alone says almost nothing: the same 150 mg/L can be mostly bicarbonate
 /// (flat, muted) or mostly magnesium (bright, sweet). So the four ions are
 /// stored, and hardness and alkalinity are derived from them rather than typed.
+nonisolated struct MineralDrops: Codable, Hashable, Sendable {
+    /// `WaterMineral`, kept as text so an unknown one survives.
+    var mineral: String
+    var count: Double
+}
+
+nonisolated enum WaterMineral: String, CaseIterable, Identifiable, Sendable {
+    case magnesium, calcium, potassium, sodium, bicarbonate
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+}
+
+nonisolated extension WaterProfile {
+    func drops(of mineral: WaterMineral) -> Double? {
+        drops?.first { $0.mineral == mineral.rawValue }?.count
+    }
+
+    mutating func setDrops(_ count: Double?, of mineral: WaterMineral) {
+        var all = drops ?? []
+        let index = all.firstIndex { $0.mineral == mineral.rawValue }
+        if let count, count > 0 {
+            if let index { all[index].count = count } else { all.append(MineralDrops(mineral: mineral.rawValue, count: count)) }
+        } else if let index {
+            all.remove(at: index)
+        }
+        drops = all.isEmpty ? nil : all
+    }
+
+    /// "3 magnesium, 1 calcium", in the order they are asked.
+    var dropsLine: String? {
+        let parts = WaterMineral.allCases.compactMap { mineral in
+            drops(of: mineral).map { "\(GrindRange.number($0)) \(mineral.rawValue)" }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ") + " drops"
+    }
+}
+
 nonisolated struct WaterProfile: Identifiable, Codable, Hashable, Sendable {
     let id: UUID
     var name: String
@@ -34,6 +71,9 @@ nonisolated struct WaterProfile: Identifiable, Codable, Hashable, Sendable {
     var magnesium: Double?
     var sodium: Double?
     var bicarbonate: Double?
+    var potassium: Double?
+    /// Drops of each mineral concentrate in one litre.
+    var drops: [MineralDrops]?
     /// Mineral product, e.g. "Third Wave Water — Classic".
     var additiveName: String?
     /// Free text: "1 sachet / 1 L", "3 drops".
@@ -58,6 +98,8 @@ nonisolated struct WaterProfile: Identifiable, Codable, Hashable, Sendable {
         magnesium: Double? = nil,
         sodium: Double? = nil,
         bicarbonate: Double? = nil,
+        potassium: Double? = nil,
+        drops: [MineralDrops]? = nil,
         additiveName: String? = nil,
         additiveDose: String? = nil,
         mineralProductID: String? = nil,
@@ -77,6 +119,8 @@ nonisolated struct WaterProfile: Identifiable, Codable, Hashable, Sendable {
         self.magnesium = magnesium
         self.sodium = sodium
         self.bicarbonate = bicarbonate
+        self.potassium = potassium
+        self.drops = drops
         self.additiveName = additiveName
         self.additiveDose = additiveDose
         self.mineralProductID = mineralProductID
@@ -110,6 +154,7 @@ nonisolated struct WaterProfile: Identifiable, Codable, Hashable, Sendable {
         if let tds { parts.append("\(GrindRange.number(tds)) ppm") }
         if let hardness = generalHardness { parts.append("GH \(GrindRange.number(hardness))") }
         if let alkalinity { parts.append("KH \(GrindRange.number(alkalinity))") }
+        if let dropsLine { parts.append(dropsLine) }
         if let additiveName, !additiveName.isEmpty { parts.append(additiveName) }
         return parts.isEmpty ? source.label : parts.joined(separator: " · ")
     }
@@ -131,6 +176,8 @@ nonisolated extension WaterProfile {
         magnesium = try c.decodeIfPresent(Double.self, forKey: .magnesium)
         sodium = try c.decodeIfPresent(Double.self, forKey: .sodium)
         bicarbonate = try c.decodeIfPresent(Double.self, forKey: .bicarbonate)
+        potassium = try c.decodeIfPresent(Double.self, forKey: .potassium)
+        drops = try c.decodeIfPresent([MineralDrops].self, forKey: .drops)
         additiveName = try c.decodeIfPresent(String.self, forKey: .additiveName)
         additiveDose = try c.decodeIfPresent(String.self, forKey: .additiveDose)
         mineralProductID = try c.decodeIfPresent(String.self, forKey: .mineralProductID)

@@ -226,7 +226,7 @@ nonisolated struct Equipment: Identifiable, Codable, Hashable, Sendable {
 
     /// "Comandante C40 MK4", falling back to whichever half is filled.
     var displayName: String {
-        let parts = [brand, model]
+        let parts = [brand, CatalogueText.model(model, brand: brand)]
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         return parts.isEmpty ? kind.label : parts.joined(separator: " ")

@@ -170,10 +170,11 @@ struct TastingFlow: View {
             draft.autofill(suggestion.place, suggestion.placeID)
         }
         .onChange(of: LocalCurrency.shared.proposed) { _, proposed in
-            guard let proposedCurrency, draft.currency == proposedCurrency else { return }
+            guard draft.placeCurrency == nil, let proposedCurrency, draft.currency == proposedCurrency else { return }
             draft.currency = proposed
             self.proposedCurrency = proposed
         }
+        .onChange(of: draft.place, initial: true) { draft.followPlace() }
         .sheet(isPresented: $choosingPlace) {
             WhereSheet(
                 roaster: draft.coffee.roaster,

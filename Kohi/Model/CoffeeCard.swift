@@ -341,8 +341,8 @@ nonisolated extension CoffeeCard {
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        roaster = try c.decodeIfPresent(String.self, forKey: .roaster) ?? ""
+        name = CatalogueText.decoded(try c.decodeIfPresent(String.self, forKey: .name) ?? "")
+        roaster = CatalogueText.decoded(try c.decodeIfPresent(String.self, forKey: .roaster) ?? "")
         roasterId = try c.decodeIfPresent(UUID.self, forKey: .roasterId)
         place = try c.decodeIfPresent(Place.self, forKey: .place)
         placeID = try c.decodeIfPresent(String.self, forKey: .placeID)
@@ -352,7 +352,7 @@ nonisolated extension CoffeeCard {
         producer = try c.decodeIfPresent(String.self, forKey: .producer) ?? ""
         altitude = try c.decodeIfPresent(String.self, forKey: .altitude) ?? ""
         variety = try c.decodeIfPresent(String.self, forKey: .variety) ?? ""
-        process = try c.decodeIfPresent(String.self, forKey: .process) ?? ""
+        process = CatalogueText.process(try c.decodeIfPresent(String.self, forKey: .process) ?? "")
         tastingNotes = try c.decodeIfPresent([String].self, forKey: .tastingNotes) ?? []
         brewMethod = try c.decodeIfPresent(BrewMethod.self, forKey: .brewMethod)
         personalNotes = try c.decodeIfPresent(String.self, forKey: .personalNotes) ?? ""

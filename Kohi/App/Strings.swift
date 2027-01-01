@@ -176,6 +176,17 @@ nonisolated enum Copy {
     static let newRecipeDetail = "Your last dripper, dose and ratio"
     static let noRecipesForThisCoffee = "No recipe for this coffee yet."
     static let recipesTab = "Recipes"
+    static let openPhoto = "Open the photo"
+    static func useCurrency(_ code: String) -> String { "Is it in \(code)? Use \(code)" }
+    static let waterDrops = "Mineral drops"
+    static let waterDropsDetail = "Drops of each mineral, for one litre."
+    static let waterRecipeName = "Recipe name"
+    static let keepInSight = "Keep in sight"
+    static func sameKit(_ names: [String]) -> String {
+        "Entered more than once: \(names.joined(separator: ", "))"
+    }
+    static let mergeDuplicates = "Merge duplicates"
+    static let mergeDuplicatesDetail = "The oldest entry stays and takes what the others knew. Your past brews and recipes keep their kit. This cannot be undone."
     static let adjustSteps = "Adjust steps"
     static let brewSounds = "Timer sounds"
     static let brewSoundsDetail = "Three seconds before a change, and at the change. The silent switch mutes them."
@@ -252,6 +263,7 @@ nonisolated enum Copy {
     static let services = "Services"
     static let countTheBloom = "Count the bloom"
     static let countTheBloomDetail = "On, the bloom is one of the parts. Off, only the water poured after it is split. The grams on the scale stay the same."
+    static let advanced = "Advanced"
     static let moreActions = "More"
     static let addASecondPour = "Add a second pour to split the water"
     static let theRest = "The rest"

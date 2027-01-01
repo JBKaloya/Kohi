@@ -95,9 +95,7 @@ struct BrewKitSheet: View {
                 ) { picking = .grinder }
 
                 filterRow
-                if !setup.accessories.isEmpty {
-                    accessoriesRow
-                }
+                accessoriesRow
             }
     }
 
@@ -112,6 +110,14 @@ struct BrewKitSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Accessories").catalogueLabel()
             ChipRail {
+                ForEach(QuickAccessory.allCases.filter { $0.owned(in: setup) == nil }) { quick in
+                    TagChip(text: quick.label, isSelected: false) {
+                        tapCount += 1
+                        let item = setup.adopt(quick.equipment, asDefaultIfFirstFor: nil)
+                        session.brew.equipmentIDs.append(item.id)
+                        session.brew.captureSource = .typed
+                    }
+                }
                 ForEach(setup.accessories) { item in
                     let selected = session.brew.equipmentIDs.contains(item.id)
                     TagChip(text: item.displayName, isSelected: selected) {
@@ -228,7 +234,8 @@ struct BrewKitSheet: View {
                     ?? BrewerType.parse(item.model)?.label
                     ?? BrewerType.parse(item.displayName)?.label
                     ?? family.label,
-                subfamily: item.brewerKind?.subfamily ?? family.label,
+                subfamily: item.brewerRef.flatMap { ReferenceBase.brewer(id: $0) }?.subfamily
+                    ?? item.brewerKind?.subfamily ?? family.label,
                 searchTerms: "\(item.brand) \(item.model) \(item.displayName)",
                 owned: true
             )

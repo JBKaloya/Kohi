@@ -1059,6 +1059,9 @@ nonisolated enum FieldParser {
             fields.originalFields["country"] = country
             fields.country = english
         }
+        fields.name = fields.name.map(CatalogueText.decoded)
+        fields.roaster = fields.roaster.map(CatalogueText.decoded)
+        fields.process = fields.process.map(CatalogueText.process)
         if let process = fields.process {
             for (match, value) in processAliases where process.contains(match) {
                 fields.originalFields["process"] = process

@@ -23,6 +23,12 @@ struct TastingDetailView: View {
     @State private var openedCard: CoffeeCard?
     @State private var openedPlace: PlaceGroup?
     @State private var openedTasting: Tasting?
+    @State private var openedPhoto: OpenedPhoto?
+
+    private struct OpenedPhoto: Identifiable {
+        let name: String
+        var id: String { name }
+    }
     @State private var deleteTrigger = 0
 
     private var tasting: Tasting? { tastings.tasting(id: tastingID) }
@@ -54,6 +60,10 @@ struct TastingDetailView: View {
         }
         .tint(Palette.ink)
         .haptic(.deleted, trigger: deleteTrigger)
+        .fullScreenCover(item: $openedPhoto) { photo in
+            TastingPhotoViewer(tastingID: tastingID, names: tasting?.photos ?? [], current: photo.name)
+                .presentationBackground(.clear)
+        }
         .sheet(isPresented: $editing) {
             if let tasting {
                 TastingComposeSheet(editing: tasting)
@@ -190,7 +200,11 @@ struct TastingDetailView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(tasting.photos, id: \.self) { name in
-                            TastingPhotoThumb(tastingID: tasting.id, name: name, size: 120)
+                            Button { openedPhoto = OpenedPhoto(name: name) } label: {
+                                TastingPhotoThumb(tastingID: tasting.id, name: name, size: 120)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Copy.openPhoto)
                         }
                     }
                 }

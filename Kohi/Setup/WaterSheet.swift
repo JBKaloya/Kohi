@@ -26,7 +26,7 @@ struct WaterSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     FieldGroup(title: "Water") {
-                        TextRow(label: "Name", text: $draft.name, placeholder: Placeholders.text(.waterName), presence: .useful)
+                        TextRow(label: draft.source == .recipe ? Copy.waterRecipeName : "Name", text: $draft.name, placeholder: Placeholders.text(.waterName), presence: .useful)
                         FormField(label: "Source") {
                             ChipPicker(
                                 items: WaterSource.allCases,
@@ -46,6 +46,7 @@ struct WaterSheet: View {
                     if draft.source == .recipe { recipeBaseSection }
 
                     mineralsSection
+                    if draft.source == .recipe || draft.drops != nil { dropsSection }
                     readingSection
 
                     if draft.source == .recipe || draft.mineralProductID != nil || draft.additiveName != nil {
@@ -150,11 +151,12 @@ struct WaterSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("What's in it")
                 .catalogueLabel()
-            RollingCounter("ppm", value: $draft.tds, range: .ppm, unit: "ppm", placeholder: Placeholders.text(.waterTDS))
-            RollingCounter("Calcium", value: $draft.calcium, range: .minerals, unit: "mg/L", placeholder: Placeholders.text(.waterCalcium))
-            RollingCounter("Magnesium", value: $draft.magnesium, range: .minerals, unit: "mg/L", placeholder: Placeholders.text(.waterMagnesium))
-            RollingCounter("Sodium", value: $draft.sodium, range: .minerals, unit: "mg/L", placeholder: Placeholders.text(.waterSodium))
-            RollingCounter("Bicarbonate", value: $draft.bicarbonate, range: .minerals, unit: "mg/L", placeholder: Placeholders.text(.waterBicarbonate))
+            RollingCounter("ppm", value: $draft.tds, range: .ppm, unit: "ppm")
+            RollingCounter("Calcium", value: $draft.calcium, range: .minerals, unit: "mg/L")
+            RollingCounter("Magnesium", value: $draft.magnesium, range: .minerals, unit: "mg/L")
+            RollingCounter("Potassium", value: $draft.potassium, range: .minerals, unit: "mg/L")
+            RollingCounter("Sodium", value: $draft.sodium, range: .minerals, unit: "mg/L")
+            RollingCounter("Bicarbonate", value: $draft.bicarbonate, range: .minerals, unit: "mg/L")
 
             Text("""
             Off the bottle label or your water report. Leave blank what you \
@@ -162,6 +164,24 @@ struct WaterSheet: View {
             """)
             .font(Typography.tag)
             .foregroundStyle(Palette.inkMuted)
+        }
+    }
+
+    private var dropsSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(Copy.waterDrops).catalogueLabel()
+            ForEach(WaterMineral.allCases) { mineral in
+                RollingCounter(
+                    mineral.label,
+                    value: Binding(get: { draft.drops(of: mineral) }, set: { draft.setDrops($0, of: mineral) }),
+                    range: .mineralDrops,
+                    unit: "drops",
+                    placeholder: "—"
+                )
+            }
+            Text(Copy.waterDropsDetail)
+                .font(Typography.tag)
+                .foregroundStyle(Palette.inkMuted)
         }
     }
 

@@ -51,6 +51,15 @@ enum BrewKit {
             ?? BrewerType.parse(item.displayName)
     }
 
+    /// A dripper that can hold its water: a Switch, a Clever, or a valve
+    /// sold as an accessory.
+    static func hasValve(_ item: Equipment) -> Bool {
+        if inferredType(for: item) == .immersionSwitch, isCupboard(item.kind) { return true }
+        guard isCupboard(item.kind) || item.kind == .accessory else { return false }
+        let name = item.displayName.lowercased()
+        return name.contains("switch") || name.contains("valve") || name.contains("clever")
+    }
+
     static func fallbackMethod(_ family: BrewerFamily) -> BrewMethod {
         switch family {
         case .handBrew: .v60
@@ -138,5 +147,22 @@ enum BrewKit {
             brew.filterStockId = nil
         }
         brew.captureSource = .typed
+    }
+}
+
+/// The gestures a barista adds to most cups, one touch away even before they
+/// are in the kit. A touch puts the accessory there.
+enum QuickAccessory: String, CaseIterable, Identifiable {
+    case wdt = "WDT"
+    case kruve = "Kruve"
+    case melodrip = "Melodrip"
+    case afterGrindShake = "After Grind Shake"
+
+    var id: String { rawValue }
+    var label: String { rawValue }
+    var equipment: Equipment { Equipment(kind: .accessory, model: rawValue) }
+
+    func owned(in setup: SetupStore) -> Equipment? {
+        setup.accessories.first { $0.displayName.localizedCaseInsensitiveContains(rawValue) }
     }
 }

@@ -109,7 +109,6 @@ struct TastingComposeSheet: View {
                     .closesKeyboardOnTap()
                 }
                 .scrollIndicators(.hidden)
-                .scrollDismissesKeyboard(.interactively)
                 .background(Palette.paper.ignoresSafeArea())
                 .navigationTitle(isEditing ? Copy.editTasting : Copy.addTasting)
                 .navigationBarTitleDisplayMode(.inline)
@@ -141,10 +140,11 @@ struct TastingComposeSheet: View {
             draft.autofill(suggestion.place, suggestion.placeID)
         }
         .onChange(of: LocalCurrency.shared.proposed) { _, proposed in
-            guard let proposedCurrency, draft.currency == proposedCurrency else { return }
+            guard draft.placeCurrency == nil, let proposedCurrency, draft.currency == proposedCurrency else { return }
             draft.currency = proposed
             self.proposedCurrency = proposed
         }
+        .onChange(of: draft.place, initial: true) { draft.followPlace() }
         .onChange(of: draft.missing) { _, missing in
             withAnimation(Motion.snappy) { flagged.formIntersection(missing) }
         }
@@ -537,6 +537,35 @@ struct TastingDraft: Equatable {
     var methodNote = ""
     var priceText = ""
     var currency = "EUR"
+    /// The currency of the place's country, once a place says it.
+    private(set) var placeCurrency: String?
+    /// A symbol read on the menu that is not the place's currency.
+    private(set) var readCurrency: String?
+    /// Picked by hand: nothing is proposed over it until the place changes.
+    private(set) var currencyIsChosen = false
+
+    /// Where the cup was had says the currency, before where the phone is.
+    /// A price already there keeps its own, and the other is proposed.
+    mutating func followPlace() {
+        let found = LocalCurrency.currency(for: place)
+        guard found != placeCurrency else { return }
+        placeCurrency = found
+        currencyIsChosen = false
+        if let found, priceText.trimmingCharacters(in: .whitespaces).isEmpty { currency = found }
+    }
+
+    mutating func chooseCurrency(_ code: String) {
+        currency = code
+        currencyIsChosen = true
+    }
+
+    /// The other currency this price may be in, to be confirmed.
+    var currencyProposal: String? {
+        guard !currencyIsChosen, !priceText.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        if let readCurrency, readCurrency != currency { return readCurrency }
+        if let placeCurrency, placeCurrency != currency { return placeCurrency }
+        return nil
+    }
     var photos: [String] = []
     var ratingHalves: Int?
     var taste = TasteProfile()
@@ -795,7 +824,13 @@ struct TastingDraft: Equatable {
             if let parsed = BagFieldParser.price(in: field.value),
                NumberRange.cupPrice(in: parsed.1).contains(parsed.0) {
                 priceText = String(parsed.0)
-                currency = parsed.1
+                if let placeCurrency, placeCurrency != parsed.1 {
+                    readCurrency = parsed.1
+                    currency = placeCurrency
+                    currencyIsChosen = false
+                } else {
+                    currency = parsed.1
+                }
             }
         }
     }

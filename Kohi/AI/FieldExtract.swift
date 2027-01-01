@@ -134,7 +134,7 @@ nonisolated enum FieldExtract {
             fields.roaster = (roaster ?? shop)?.trimmed
             fields.country = country?.trimmed
             fields.region = region?.trimmed
-            fields.process = process?.trimmed
+            fields.process = process?.trimmed.map(CatalogueText.process)
             fields.variety = variety?.trimmed
             fields.lot = lot?.trimmed
             fields.tastingNotes = tastingNotes ?? []

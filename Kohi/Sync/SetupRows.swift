@@ -166,6 +166,8 @@ struct WaterProfileRow: Codable, Sendable {
     var magnesium: Double?
     var sodium: Double?
     var bicarbonate: Double?
+    var potassium: Double?
+    var drops: [MineralDrops]?
     var additive_name: String?
     var additive_dose: String?
     var mineral_product_id: String?
@@ -187,6 +189,8 @@ struct WaterProfileRow: Codable, Sendable {
         self.magnesium = profile.magnesium
         self.sodium = profile.sodium
         self.bicarbonate = profile.bicarbonate
+        self.potassium = profile.potassium
+        self.drops = profile.drops
         self.additive_name = profile.additiveName
         self.additive_dose = profile.additiveDose
         self.mineral_product_id = profile.mineralProductID
@@ -209,6 +213,8 @@ struct WaterProfileRow: Codable, Sendable {
             magnesium: magnesium,
             sodium: sodium,
             bicarbonate: bicarbonate,
+            potassium: potassium,
+            drops: drops,
             additiveName: additive_name,
             additiveDose: additive_dose,
             mineralProductID: mineral_product_id,

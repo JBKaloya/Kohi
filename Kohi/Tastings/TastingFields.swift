@@ -540,7 +540,17 @@ struct TastingMadeFields: View {
                 placeholder: CupPrice.fractionDigits(draft.currency) == 0 ? "0" : "0.00",
                 notice: draft.priceNotice
             ) {
-                CurrencyPicker(code: $draft.currency)
+                CurrencyPicker(code: Binding(get: { draft.currency }, set: { draft.chooseCurrency($0) }))
+            }
+            if let other = draft.currencyProposal {
+                Button { draft.chooseCurrency(other) } label: {
+                    Text(Copy.useCurrency(other))
+                        .font(Typography.tag)
+                        .foregroundStyle(Palette.ink)
+                        .underline()
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
