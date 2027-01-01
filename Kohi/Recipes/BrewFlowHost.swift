@@ -38,6 +38,7 @@ struct BrewFlowHost: View {
                 onDone: onDismiss,
                 endsTheBrew: endsTheBrew
             )
+            .keyboardDoneButton()
         } else {
             // Pour sits behind the dial, so lifting the sheet reveals the timer
             // rather than swapping one screen for another.

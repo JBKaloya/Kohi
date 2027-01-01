@@ -51,13 +51,7 @@ struct StepFlow<Content: View>: View {
         }
         .onPreferenceChange(FieldFocusPreference.self) { fieldFocused = $0 }
         .animation(Motion.snappy, value: fieldFocused)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { dismissIfFocused() }
-                    .catalogueLabel()
-            }
-        }
+        .toolbar { KeyboardBar() }
     }
 
     private var sheet: some View {
@@ -81,6 +75,7 @@ struct StepFlow<Content: View>: View {
                     }
                 }
                 .containerRelativeFrame(.horizontal, alignment: .topLeading)
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(fieldFocused ? .always : .basedOnSize)

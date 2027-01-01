@@ -135,23 +135,22 @@ struct BrewClarityTests {
 /// scrolling never closed it, the total was out of sight.
 struct StepBuilderKeyboardTests {
     @Test func theStepsSheetLetsTheKeyboardGo() throws {
-        let text = try String(contentsOf: BrewJourneySupport.kohiRoot().appending(path: "Recipes/StepBuilderSheet.swift"))
-        #expect(text.contains(".scrollDismissesKeyboard(.interactively)"))
-        #expect(text.contains("proxy.scrollTo(field, anchor: Self.focusAnchor)"))
-        #expect(text.contains(".focused($focus, equals: .at(step.id))"))
-        #expect(text.contains(".focused($focus, equals: .until(step.id))"))
-        #expect(text.contains(".safeAreaInset(edge: .bottom"))
-        #expect(text.contains("if !keyboardUp"))
-        #expect(text.contains(".keyboardDoneButton()"))
-    }
-
-    @Test func theFocusedTimeLandsHigh() {
-        #expect(StepBuilderSheet.focusAnchor.y < 0.5)
+        let root = BrewJourneySupport.kohiRoot()
+        let sheet = try String(contentsOf: root.appending(path: "Recipes/StepBuilderSheet.swift"))
+        #expect(sheet.contains(".safeAreaInset(edge: .bottom"))
+        #expect(sheet.contains("if !keyboardUp"))
+        #expect(sheet.contains(".keyboardDoneButton()"))
+        #expect(sheet.contains("TimeField(\"Starts at\""))
+        #expect(sheet.contains("TimeField(\"Ends at\""))
+        // The bar every screen uses is what lets a scroll close the keyboard.
+        let bar = try String(contentsOf: root.appending(path: "Design/KeyboardBar.swift"))
+        #expect(bar.contains(".scrollDismissesKeyboard(.immediately)"))
     }
 
     @Test func doneReadsAsAKey() throws {
+        let bar = try String(contentsOf: BrewJourneySupport.kohiRoot().appending(path: "Design/KeyboardBar.swift"))
+        #expect(bar.contains("KeyboardDoneKey()"))
         let text = try String(contentsOf: BrewJourneySupport.kohiRoot().appending(path: "Design/FormField.swift"))
-        #expect(text.contains("KeyboardDoneKey()"))
         #expect(text.contains("frame(minWidth: 44, minHeight: 44)"))
     }
 }

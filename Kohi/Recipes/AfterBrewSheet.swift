@@ -166,6 +166,7 @@ struct AfterBrewSheet: View {
             }
         }) { current in
             NarrationCompareSheet(candidates: current.shown, onAnswer: answerComparison)
+                .hostsKeyboardBar()
                 .onAppear { lastComparison = current }
                 .appEnvironment(appEnvironment)
         }

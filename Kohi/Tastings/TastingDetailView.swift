@@ -63,6 +63,7 @@ struct TastingDetailView: View {
         .fullScreenCover(isPresented: $tastingAgain) {
             if let tasting {
                 TastingFlow(draft: TastingDraft(tasteAgain: tasting))
+                    .hostsKeyboardBar()
                     .appEnvironment(appEnvironment)
             }
         }

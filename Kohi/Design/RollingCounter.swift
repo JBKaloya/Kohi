@@ -2,10 +2,11 @@ import SwiftUI
 
 /// A number between a minus and a plus.
 ///
-/// Three ways to change it: press a key for one step; hold it and it repeats,
-/// faster and in tens the longer it is held; or drag the number, a step every
-/// 12 points, and let go while it is moving to fling it. Tapping the number
-/// opens the keyboard, because 1000 g is not something you reach by tapping.
+/// Two ways to change it: a key, for one step when the finger lifts, repeating
+/// faster and in tens while it is held; or a tap on the number, which opens
+/// the keyboard, because 1000 g is not something you reach by tapping. The
+/// number does not follow a drag. It lives in pages that scroll, and a scroll
+/// that started on it used to change the dose on the way.
 struct RollingCounter: View {
     enum Style {
         /// The brew dial. 56 pt digits, 52 pt keys, the full width of the column.
@@ -18,7 +19,9 @@ struct RollingCounter: View {
     @Binding var value: Double?
     var range: NumberRange
     var unit: String = ""
-    var placeholder: String = ""
+    /// What an empty counter reads. Never its default: that would pass for a
+    /// value someone set.
+    var placeholder: String = "—"
     var labelWidth: CGFloat = 92
     var presence: FieldPresence = .optional
     var hint: String?
@@ -34,7 +37,7 @@ struct RollingCounter: View {
         value: Binding<Double?>,
         range: NumberRange,
         unit: String = "",
-        placeholder: String = "",
+        placeholder: String = "—",
         labelWidth: CGFloat = 92,
         presence: FieldPresence = .optional,
         hint: String? = nil,
@@ -62,7 +65,7 @@ struct RollingCounter: View {
         value: Binding<Int?>,
         range: NumberRange,
         unit: String = "",
-        placeholder: String = "",
+        placeholder: String = "—",
         labelWidth: CGFloat = 92,
         presence: FieldPresence = .optional,
         hint: String? = nil,
@@ -86,24 +89,19 @@ struct RollingCounter: View {
         )
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.pendingEntry) private var pendingEntry
     @State private var entryID = UUID()
     /// Whether the keyboard field is on screen. Kept apart from the focus:
     /// focus can only land on a field that already exists, so the field is
     /// shown first and takes focus once it has appeared.
     @State private var editing = false
+    @State private var opened = ""
     @FocusState private var focused: Bool
     @State private var draft = ""
     @State private var holdTask: Task<Void, Never>?
-    @State private var flingTask: Task<Void, Never>?
     @State private var stepTick = 0
     /// What was typed and not kept, said until the next change.
     @State private var refused: String?
-    @State private var dragSteps = 0
-    @State private var dragAxis: DragAxis = .undecided
-
-    private enum DragAxis { case undecided, vertical, horizontal }
 
     private var labelTone: Color {
         FieldChrome.label(presence: presence, isEmpty: value == nil, isFocused: editing, hasError: error != nil).color
@@ -158,8 +156,7 @@ struct RollingCounter: View {
         .haptic(.step, trigger: stepTick)
         .onDisappear {
             holdTask?.cancel()
-            flingTask?.cancel()
-            pendingEntry?.end(entryID)
+            (pendingEntry ?? .shared).end(entryID)
         }
     }
 
@@ -200,6 +197,7 @@ struct RollingCounter: View {
         }
         .padding(inset)
         .background(Palette.well, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .background { if !editing { KeyboardStop { beginEditing() } } }
     }
 
     @ViewBuilder
@@ -212,7 +210,10 @@ struct RollingCounter: View {
                 .keyboardType(range.decimals > 0 ? .decimalPad : .numberPad)
                 .focused($focused)
                 .frame(height: cell)
-                .onAppear { focused = true }
+                .onAppear {
+                    focused = true
+                    KeyboardChain.selectAllSoon()
+                }
                 .onSubmit { endEditing() }
                 .onChange(of: focused) { _, isFocused in
                     if !isFocused { endEditing() }
@@ -238,7 +239,6 @@ struct RollingCounter: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
             .onTapGesture { beginEditing() }
-            .simultaneousGesture(drag)
         }
     }
 
@@ -279,47 +279,17 @@ struct RollingCounter: View {
     }
 
     private var spoken: String {
-        guard let value else { return placeholder.isEmpty ? "Not set" : placeholder }
+        guard let value else { return placeholder.isEmpty || placeholder == "—" ? "Not set" : placeholder }
         return unit.isEmpty ? GrindRange.number(value) : "\(GrindRange.number(value)) \(unit)"
-    }
-
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 6)
-            .onChanged { gesture in
-                let height = gesture.translation.height
-                let width = gesture.translation.width
-                if dragAxis == .undecided {
-                    guard abs(height) >= 6 || abs(width) >= 6 else { return }
-                    dragAxis = abs(height) >= abs(width) ? .vertical : .horizontal
-                }
-                guard dragAxis == .vertical else { return }
-                let steps = Int((-height / 12).rounded(.towardZero))
-                let delta = steps - dragSteps
-                if delta != 0 {
-                    bump(delta, audible: false)
-                    dragSteps = steps
-                }
-            }
-            .onEnded { gesture in
-                let wasVertical = dragAxis == .vertical
-                dragSteps = 0
-                dragAxis = .undecided
-                guard wasVertical, !reduceMotion else { return }
-                let predicted = -gesture.predictedEndTranslation.height
-                let travelled = -gesture.translation.height
-                let extra = predicted - travelled
-                guard abs(extra) > 24 else { return }
-                fling(pointsPerFrame: extra / 8)
-            }
     }
 
     private func beginHold(_ direction: Int) {
         holdTask?.cancel()
-        flingTask?.cancel()
-        bump(direction, audible: true)
         let started = Date()
         holdTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(HoldRepeat.arm))
+            guard !Task.isCancelled else { return }
+            stepTick += 1
             while !Task.isCancelled {
                 let held = Date().timeIntervalSince(started)
                 guard !Task.isCancelled else { return }
@@ -354,37 +324,24 @@ struct RollingCounter: View {
         return next != value
     }
 
-    private func fling(pointsPerFrame: CGFloat) {
-        flingTask?.cancel()
-        var velocity = pointsPerFrame
-        var accumulator: CGFloat = 0
-        flingTask = Task { @MainActor in
-            while !Task.isCancelled, abs(velocity) > 0.4 {
-                accumulator += velocity
-                let steps = accumulator > 0 ? Int(floor(accumulator / 12)) : Int(ceil(accumulator / 12))
-                if steps != 0 {
-                    bump(steps, audible: false)
-                    accumulator -= CGFloat(steps) * 12
-                }
-                velocity *= 0.94
-                try? await Task.sleep(for: .milliseconds(16))
-            }
-        }
-    }
-
     private func beginEditing() {
         holdTask?.cancel()
-        flingTask?.cancel()
+        // The field being left is kept first: this one may depend on it, as
+        // the ratio does on the water.
+        let pending = pendingEntry ?? .shared
+        pending.keep()
         draft = value.map { range.text($0) } ?? ""
+        opened = draft
         refused = nil
         editing = true
-        pendingEntry?.begin(entryID) { endEditing() }
+        pending.begin(entryID) { endEditing() }
     }
 
     private func endEditing() {
         guard editing else { return }
-        pendingEntry?.end(entryID)
-        commitDraft()
+        (pendingEntry ?? .shared).end(entryID)
+        // Passed through untouched: writing 16.7 over 16.67 would move the water.
+        if draft != opened { commitDraft() }
         editing = false
         focused = false
     }
@@ -400,7 +357,7 @@ struct RollingCounter: View {
             refused = "\(range.text(parsed)) is over \(range.max.formatted(.number.precision(.fractionLength(0)))). Not kept."
             return
         }
-        value = range.clamp(parsed)
+        value = range.typed(parsed)
     }
 
     private func scaledValue(_ number: Double) -> Int {
@@ -415,7 +372,7 @@ struct CounterRow<Accessory: View>: View {
     let label: String
     @Binding var value: Double?
     var range: NumberRange
-    var placeholder: String = ""
+    var placeholder: String = "—"
     var labelWidth: CGFloat = 92
     var hint: String?
     var notice: String?
@@ -425,7 +382,7 @@ struct CounterRow<Accessory: View>: View {
         _ label: String = "",
         value: Binding<Double?>,
         range: NumberRange,
-        placeholder: String = "",
+        placeholder: String = "—",
         labelWidth: CGFloat = 92,
         hint: String? = nil,
         notice: String? = nil,
@@ -487,7 +444,8 @@ struct WellMenuLabel: View {
     }
 }
 
-/// An upright key. Pressing scales it to 0.9; holding repeats through the
+/// An upright key. It acts when the finger lifts, so a scroll that starts on
+/// it takes the touch away and nothing changes. Holding repeats through the
 /// caller's `onBegin`, which is expected to arm `HoldRepeat`.
 private struct RepeatKey: View {
     var systemName: String
@@ -500,34 +458,44 @@ private struct RepeatKey: View {
     var onEnd: () -> Void
     var onTap: () -> Void
 
-    @State private var down = false
+    @State private var pressedAt: Date?
 
     var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(Palette.ink)
-            .frame(width: width, height: height)
-            .background(Palette.paper, in: RoundedRectangle(cornerRadius: max(0, corner), style: .continuous))
-            .scaleEffect(down && enabled ? Motion.Chrome.keyPressScale : 1)
-                .animation(down ? .easeOut(duration: 0.11) : Motion.quick, value: down)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        guard enabled, !down else { return }
-                        down = true
-                        onBegin()
-                    }
-                    .onEnded { _ in
-                        guard down else { return }
-                        down = false
-                        onEnd()
-                    }
-            )
-            .accessibilityElement()
-            .accessibilityLabel(label)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { onTap() }
-            .accessibilityRespondsToUserInteraction(enabled)
+        Button {
+            // Held long enough to repeat: the repeats were the change.
+            let held = pressedAt.map { Date().timeIntervalSince($0) } ?? 0
+            pressedAt = nil
+            guard enabled, held < HoldRepeat.arm else { return }
+            onTap()
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .frame(width: width, height: height)
+                .background(Palette.paper, in: RoundedRectangle(cornerRadius: max(0, corner), style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(KeyPressStyle(enabled: enabled) { pressed in
+            if pressed {
+                pressedAt = Date()
+                if enabled { onBegin() }
+            } else {
+                onEnd()
+            }
+        })
+        .accessibilityLabel(label)
+        .accessibilityRespondsToUserInteraction(enabled)
+    }
+}
+
+private struct KeyPressStyle: ButtonStyle {
+    var enabled: Bool
+    var onPress: (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && enabled ? Motion.Chrome.keyPressScale : 1)
+            .animation(configuration.isPressed ? .easeOut(duration: 0.11) : Motion.quick, value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, pressed in onPress(pressed) }
     }
 }

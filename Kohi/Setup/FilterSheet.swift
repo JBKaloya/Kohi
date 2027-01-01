@@ -104,9 +104,11 @@ struct FilterSheet: View {
                 .padding(.top, 14)
                 .padding(.bottom, 44)
                 .fieldKeyboardClearance()
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())
+            .keyboardDoneButton()
             .navigationTitle(isNew ? "Add a filter" : draft.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

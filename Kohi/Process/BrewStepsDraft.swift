@@ -38,7 +38,8 @@ nonisolated enum BrewStepsDraft {
                     targetMass: $0.mass ?? $0.targetMass,
                     untilSeconds: $0.targetAt,
                     note: $0.note,
-                    agitation: $0.agitation
+                    agitation: $0.agitation,
+                    valves: $0.valves
                 )
             }
         }
@@ -58,7 +59,8 @@ nonisolated enum BrewStepsDraft {
                 at: step.at,
                 targetMass: step.targetMass,
                 note: step.note,
-                agitation: step.agitation
+                agitation: step.agitation,
+                valves: step.valves
             )
         }
     }
@@ -98,7 +100,8 @@ nonisolated enum BrewStepsDraft {
                 targetAt: step.at,
                 targetMass: step.targetMass,
                 note: step.note,
-                agitation: step.agitation
+                agitation: step.agitation,
+                valves: step.valves
             )
         }
         brew.recipeName = recipe.name
@@ -117,8 +120,10 @@ nonisolated enum BrewStepsDraft {
             snapshot.attribution = previous.attribution
             snapshot.referenceID = previous.referenceID
             snapshot.temperature = previous.temperature
-            snapshot.seconds = previous.seconds
+            snapshot.seconds = StepEditing.total(of: steps, typed: previous.seconds)
             snapshot.grindLabel = previous.grindLabel
+            snapshot.grind = previous.grind
+            snapshot.brewerType = previous.brewerType
         }
         brew.recipeSnapshot = snapshot
         brew.refreshPourRates()
@@ -130,12 +135,14 @@ nonisolated enum BrewStepsDraft {
             .filter { !$0.skipped && $0.action != .rinse }
             .map { step in
                 RecipeStep(
-                    at: step.at,
+                    at: step.began,
                     action: step.action,
                     targetMass: step.mass ?? step.targetMass,
-                    untilSeconds: step.targetAt,
+                    // The timer knows both ends of a step it recorded.
+                    untilSeconds: step.startedAt == nil ? step.targetAt : step.at,
                     note: step.note,
-                    agitation: step.agitation
+                    agitation: step.agitation,
+                    valves: step.valves
                 )
             }
     }

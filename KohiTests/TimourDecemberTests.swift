@@ -218,7 +218,7 @@ struct TimourDecemberTests {
 
         let sheet = try String(contentsOf: BrewJourneySupport.kohiRoot().appending(path: "Recipes/StepBuilderSheet.swift"), encoding: .utf8)
         #expect(sheet.contains(".environment(\\.pendingEntry, pendingEntry)"))
-        #expect(sheet.components(separatedBy: "pendingEntry.keep()").count == 3, "Save and Brew once")
+        #expect(sheet.components(separatedBy: "pendingEntry.keep()").count == 4, "Save, Brew, and another dripper")
     }
 
     @Test func theRecipePageReadsWhatWasSaved() {

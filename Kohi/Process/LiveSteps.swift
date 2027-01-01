@@ -61,12 +61,13 @@ nonisolated enum LiveSteps {
     static func recipeSteps(_ steps: [BrewStep]) -> [RecipeStep] {
         steps.sorted { $0.at < $1.at }.map {
             RecipeStep(
-                at: $0.at,
+                at: $0.began,
                 action: $0.action,
                 targetMass: $0.mass ?? $0.targetMass,
-                untilSeconds: $0.targetAt,
+                untilSeconds: $0.startedAt == nil ? $0.targetAt : $0.at,
                 note: $0.note,
-                agitation: $0.agitation
+                agitation: $0.agitation,
+                valves: $0.valves
             )
         }
     }

@@ -341,7 +341,7 @@ nonisolated struct Recipe: Identifiable, Codable, Hashable, Sendable {
     }
 
     var timeLabel: String? {
-        guard let seconds, seconds > 0 else { return nil }
+        guard let seconds = totalSeconds, seconds > 0 else { return nil }
         if seconds >= 3_600 {
             let hours = Double(seconds) / 3_600
             return "\(GrindRange.number(hours)) h"
@@ -484,7 +484,7 @@ nonisolated struct RecipeSnapshot: Codable, Hashable, Sendable {
         water = recipe.water
         beverage = recipe.beverage
         temperature = recipe.temperature
-        seconds = recipe.seconds
+        seconds = recipe.totalSeconds
         grindLabel = recipe.grindLabel
         steps = recipe.steps
         attribution = recipe.attribution

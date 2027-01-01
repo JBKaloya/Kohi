@@ -495,6 +495,7 @@ struct CardDetailView: View {
                     flow = nil
                 } : nil
             )
+            .hostsKeyboardBar()
             .appEnvironment(appEnvironment)
         }
         .sheet(item: $brewToCompare) { brew in

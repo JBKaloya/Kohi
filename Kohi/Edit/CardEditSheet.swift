@@ -131,7 +131,6 @@ struct CardEditSheet: View {
                             value: $draft.cuppingScore,
                             range: .cupping,
                             unit: "pts",
-                            placeholder: Placeholders.text(.bagCupping),
                             labelWidth: 74
                         )
                         field("Farm", text: bagText(\.farm))
@@ -174,6 +173,7 @@ struct CardEditSheet: View {
                 .padding(.top, 14)
                 .padding(.bottom, 60)
                 .fieldKeyboardClearance()
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())
@@ -672,7 +672,6 @@ struct CardEditSheet: View {
                 value: $draft.bagWeightG,
                 range: .bagWeight,
                 unit: "g",
-                placeholder: Placeholders.text(.bagWeight),
                 labelWidth: 74,
                 hint: draft.pricePerKilo.map { CoffeeCard.money($0, currency: draft.currency) + "/kg" }
             )

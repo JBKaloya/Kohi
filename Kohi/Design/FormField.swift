@@ -289,14 +289,13 @@ extension View {
         )
     }
 
-    /// The Done key above the keyboard, for sheets outside StepFlow, which has its own.
-    /// Without it a number pad cannot be closed short of tapping another field.
-    func keyboardDoneButton() -> some View {
-        toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                KeyboardDoneKey()
-            }
+    /// A tap on the page, beside any field or button, closes the keyboard.
+    /// Goes on what scrolls, and behind it: everything in front keeps its tap.
+    func closesKeyboardOnTap() -> some View {
+        background {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { dismissKeyboard() }
         }
     }
 

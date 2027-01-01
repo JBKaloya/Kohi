@@ -91,13 +91,15 @@ nonisolated struct GrindSetting: Codable, Hashable, Sendable {
         var unit: String?
     }
 
-    static func parse(_ text: String) -> Parsed? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let lowered = trimmed.lowercased()
-        let digits = trimmed.drop { !$0.isNumber }
-        guard let number = NumberText.parse(String(digits.prefix { $0.isNumber || $0 == "." || $0 == "," }))
-        else { return nil }
+    /// "zp6 5" is 5 on a ZP6, not 6: the names of grinders are taken out
+    /// first, then the number is read. Two numbers left with nothing to tell
+    /// them apart are not a setting, and the text stays as it was written.
+    static func parse(_ text: String, grinders: [String] = []) -> Parsed? {
+        let lowered = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lowered.isEmpty else { return nil }
+        // A particle size is not a position of the burrs.
+        guard !lowered.contains("µm"), !lowered.contains("micron") else { return nil }
+
         let unit: String?
         if lowered.contains("click") || lowered.contains("clic") {
             unit = "clicks"
@@ -108,8 +110,96 @@ nonisolated struct GrindSetting: Codable, Hashable, Sendable {
         } else {
             unit = nil
         }
-        return Parsed(value: number, unit: unit)
+
+        let tokens = GrinderNames.stripping(GrinderNames.tokens(lowered), also: grinders)
+        var found: [(value: Double, marked: Bool)] = []
+        for (index, token) in tokens.enumerated() {
+            let digits = token.prefix { $0.isNumber || $0 == "." || $0 == "," }
+            guard token.first?.isNumber == true, let number = NumberText.parse(String(digits)) else { continue }
+            let rest = token.dropFirst(digits.count)
+            let after = index + 1 < tokens.count ? tokens[index + 1] : ""
+            let isUnit = { (word: Substring) in word.hasPrefix("clic") || word.hasPrefix("position") || word == "c" }
+            // "5x" or "64mm" is a word with a number in it, not a setting.
+            guard rest.isEmpty || isUnit(rest) else { continue }
+            found.append((number, isUnit(rest) || isUnit(Substring(after))))
+        }
+        let marked = found.filter(\.marked)
+        let value: Double?
+        if marked.count == 1 {
+            value = marked[0].value
+        } else if found.count == 1 {
+            value = found[0].value
+        } else if found.count == 2, isRange(lowered) {
+            value = found[0].value
+        } else {
+            value = nil
+        }
+        return value.map { Parsed(value: $0, unit: unit) }
     }
+
+    /// "20-22 clicks": a range starts at its first number, as it always read.
+    private static func isRange(_ text: String) -> Bool {
+        text.range(of: #"\d\s*[-–]\s*\d"#, options: .regularExpression) != nil
+    }
+}
+
+/// Grinder names, as they get typed in front of a setting.
+nonisolated enum GrinderNames {
+    /// Every word of the catalogue's brands and models that carries a digit:
+    /// zp6, c40, mk4, 1zpresso. Longest first.
+    private static let words: Set<String> = Set(
+        ReferenceBase.grinders.flatMap { tokens("\($0.brand) \($0.model)".lowercased()) }.filter(hasDigit)
+    )
+
+    /// The brands, whose models can be a bare number: Ditting 807.
+    private static let brands: Set<String> = Set(
+        ReferenceBase.grinders.flatMap { tokens($0.brand.lowercased()) }
+    )
+
+    /// Words split on anything that is not a letter or a digit. A point or a
+    /// comma between two digits stays: 4,5 is one number.
+    static func tokens(_ text: String) -> [String] {
+        let characters = Array(text)
+        var out: [String] = []
+        var word = ""
+        for (index, character) in characters.enumerated() {
+            let isDecimal = (character == "." || character == ",")
+                && word.last?.isNumber == true
+                && index + 1 < characters.count && characters[index + 1].isNumber
+            if character.isLetter || character.isNumber || isDecimal {
+                word.append(character)
+            } else if !word.isEmpty {
+                out.append(word)
+                word = ""
+            }
+        }
+        if !word.isEmpty { out.append(word) }
+        return out
+    }
+
+    static func stripping(_ tokens: [String], also names: [String] = []) -> [String] {
+        let known = words.union(names.flatMap { self.tokens($0.lowercased()) }.filter(hasDigit))
+        var out: [String] = []
+        var index = 0
+        while index < tokens.count {
+            let token = tokens[index]
+            // "zp 6 5": the name written in two words.
+            if index + 1 < tokens.count, !hasDigit(token), known.contains(token + tokens[index + 1]) {
+                index += 2
+                continue
+            }
+            let bareNumber = token.allSatisfy(\.isNumber)
+            if known.contains(token), !bareNumber || (out.last.map(brands.contains) ?? false) {
+                index += 1
+                continue
+            }
+            out.append(token)
+            index += 1
+        }
+        return out
+    }
+
+    private static func hasDigit(_ word: String) -> Bool { word.contains(where: \.isNumber) }
 }
 
 extension GrindSetting: ExpressibleByStringLiteral {
@@ -302,7 +392,9 @@ nonisolated struct GrindSpan: Equatable, Sendable {
         var value = try c.decodeIfPresent(Double.self, forKey: .value)
         let raw = try c.decodeIfPresent(String.self, forKey: .raw)
         let position = try c.decodeIfPresent(Int.self, forKey: .position)
-        if value == nil, let raw {
+        // A number beside words was read from them, and "zp6 5" used to read
+        // 6: the words are read again. A number typed or set has no words.
+        if let raw, value == nil || raw.contains(where: \.isLetter) {
             value = Self.parse(raw)?.value
         }
         self.init(grinderId: grinderId, value: value, raw: raw, position: position)

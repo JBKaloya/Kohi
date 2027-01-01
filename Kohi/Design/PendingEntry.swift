@@ -8,6 +8,9 @@ import SwiftUI
 /// what was there before and the typed number was lost.
 @MainActor
 final class PendingEntry {
+    /// For the screens that do not hold their own: one keyboard, one entry.
+    static let shared = PendingEntry()
+
     private var id: UUID?
     private var commit: (() -> Void)?
 

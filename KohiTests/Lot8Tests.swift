@@ -1,0 +1,179 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Kohi
+
+/// Lot 8: the call with Timour of 29 December 2026.
+private enum Lot8 {
+    /// The recipe of the call: 15 g, 150 g, five clicks, valve closed then
+    /// opened at 0:30, three pours, done at 2:00.
+    static var steps: [RecipeStep] {
+        [
+            RecipeStep(at: 0, action: .bloom, targetMass: 50, untilSeconds: 10, valves: [ValveTurn(.closed, after: 0)]),
+            RecipeStep(at: 10, action: .wait, untilSeconds: 45, valves: [ValveTurn(.open, after: 20)]),
+            RecipeStep(at: 45, action: .pour, targetMass: 130, untilSeconds: 60),
+            RecipeStep(at: 60, action: .wait, untilSeconds: 75),
+            RecipeStep(at: 75, action: .pour, targetMass: 150, untilSeconds: 85),
+            RecipeStep(at: 85, action: .drawdown, untilSeconds: 120),
+        ]
+    }
+
+    static func setup() -> SetupStore {
+        SetupStore(files: JSONDocumentStore(filename: "lot8-\(UUID().uuidString).json"))
+    }
+}
+
+struct Lot8TimeTests {
+    @Test(arguments: [("130", 90), ("5", 5), ("45", 45), ("090", 90), ("1000", 600)])
+    func digitsReadAsAClock(_ typed: String, _ seconds: Int) {
+        #expect(TimeText.seconds(typed) == seconds)
+    }
+
+    @Test func threeKeysMakeOneThirty() {
+        var digits = ""
+        for key in ["1", "3", "0"] {
+            digits = TimeText.digits(after: TimeText.typed(digits) + key, from: digits)
+        }
+        #expect(TimeText.typed(digits) == "1:30")
+        #expect(TimeText.string(90) == "1:30")
+    }
+
+    @Test func aWaitAfterAPourFillsTheGap() {
+        let steps = [
+            RecipeStep(at: 0, action: .pour, targetMass: 50, untilSeconds: 10),
+            RecipeStep(at: 45, action: .pour, targetMass: 130, untilSeconds: 60),
+        ]
+        let next = StepEditing.inserting(.wait, after: 0, in: steps, water: 150)
+        #expect(next[1].at == 10)
+        #expect(next[1].untilSeconds == 45)
+        #expect(next[2].at == 45)
+    }
+
+    @Test func aNewPourBringsTheWaterLeft() {
+        let next = StepEditing.appending(.pour, to: Array(Lot8.steps.prefix(4)), water: 150)
+        #expect(StepEditing.added(next).last == 20)
+        #expect(next.last?.targetMass == 150)
+    }
+
+    @Test func aLongerStepPushesAllThatFollows() {
+        let next = StepEditing.settingUntil(20, at: 0, in: Lot8.steps)
+        #expect(next.map(\.at) == [0, 20, 55, 70, 85, 95])
+        #expect(StepEditing.total(of: next, typed: nil) == 130)
+    }
+
+    @Test func theTimeIsTheEndOfTheLastStep() {
+        var recipe = Recipe(name: "R", method: .v60, dose: 15, water: 150, seconds: 180, steps: Lot8.steps)
+        #expect(recipe.totalSeconds == 120)
+        #expect(recipe.timedBySteps().seconds == 120)
+        recipe.steps = []
+        #expect(recipe.totalSeconds == 180)
+    }
+
+    @Test func changingOnePourKeepsTheOthers() {
+        let next = StepEditing.settingAdded(60, at: 2, in: Lot8.steps)
+        #expect(next[2].targetMass == 110)
+        #expect(StepEditing.added(next)[4] == 20)
+        #expect(next[4].targetMass == 130)
+    }
+}
+
+struct Lot8GrindTests {
+    @Test(arguments: [("zp6 5", 5.0), ("ZP6 : 5 clicks", 5), ("C40 22", 22), ("5", 5)])
+    func theNumberIsTheSettingNotTheGrinder(_ text: String, _ value: Double) {
+        #expect(GrindSetting.parse(text)?.value == value)
+    }
+
+    @Test func theWordsLeadWithTheNumber() {
+        let zp6 = Equipment(kind: .grinder, brand: "1Zpresso", model: "ZP6 Special", adjustment: .clicks)
+        let recipe = RecipeGrind.setting(5, on: zp6, in: Recipe(name: "R", method: .v60))
+        #expect(recipe.grindLabel == "5 clicks · 1Zpresso ZP6 Special")
+        #expect(recipe.grind?.grinderId == zp6.id)
+        #expect(GrindSetting.parse(recipe.grindLabel)?.value == 5)
+    }
+}
+
+struct Lot8MethodTests {
+    private let filter = Recipe(name: "Mine", method: .v60, dose: 15, water: 150, temperature: 93, seconds: 120, steps: Lot8.steps, brewerType: .v60)
+
+    @Test func espressoAndBackChangesNothing() {
+        var memory = MethodMemory()
+        let espresso = memory.switching(filter, to: .espresso)
+        #expect(espresso.method == .espresso)
+        #expect(espresso.water == nil)
+        #expect(espresso.beverage == 30)
+        let back = memory.switching(espresso, to: .v60)
+        #expect(back.steps == filter.steps)
+        #expect(back.water == 150)
+        #expect(back.dose == 15)
+        #expect(back.seconds == 120)
+        #expect(back.temperature == 93)
+    }
+
+    @Test func aDoseChangedMeanwhileIsKept() {
+        var memory = MethodMemory()
+        var espresso = memory.switching(filter, to: .espresso)
+        espresso.dose = 18
+        #expect(memory.switching(espresso, to: .v60).dose == 18)
+    }
+
+    @Test func betweenFiltersTheWaterStays() {
+        var memory = MethodMemory()
+        let flat = memory.switching(filter, to: .flat)
+        #expect(flat.method == .filter)
+        #expect(flat.brewerKind == .flat)
+        #expect(flat.water == 150)
+        #expect(flat.steps == filter.steps)
+    }
+
+    @Test func everyDripperHasOneFamily() {
+        for type in BrewerType.allCases {
+            #expect(RecipeFamily.allCases.filter { $0.types.contains(type) }.count == 1)
+        }
+        #expect(RecipeFamily.pourOver.types(owned: [.immersionSwitch]).first == .immersionSwitch)
+    }
+}
+
+struct Lot8KeyboardTests {
+    /// Seen in the simulator: How much? declared the bar and showed none.
+    /// A flow with its own header is hosted wherever it is presented.
+    @Test func flowsWithoutANavigationStackHostTheBar() throws {
+        var presented = 0
+        for (path, text) in try BrewJourneySupport.appSources() {
+            let flows = try text.matches(of: Regex(#"\b(BrewFlowHost|TastingFlow|NarrationCompareSheet)\("#)).count
+            presented += flows
+            #expect(text.components(separatedBy: ".hostsKeyboardBar()").count - 1 >= flows, "no host in \(path)")
+        }
+        #expect(presented >= 7)
+    }
+
+    /// A screen with its own navigation and a field on it carries the bar.
+    /// The recipe page and the filter sheet had been missed.
+    @Test func everyScreenWithAFieldHasTheBar() throws {
+        let fields = try Regex(#"\b(TextField|TextRow|RollingCounter|TimeField|TagField|AIFeedbackScale|DictationField)\("#)
+        for (path, text) in try BrewJourneySupport.appSources()
+        where text.contains("NavigationStack {") && text.contains(fields) {
+            #expect(text.contains("keyboardDoneButton()") || text.contains("KeyboardBar()") || text.contains("StepFlow("), "no keyboard bar in \(path)")
+        }
+    }
+
+    @Test func theChainStopsAtItsEnds() {
+        #expect(KeyboardChain.neighbour(of: 0, count: 3, .previous) == nil)
+        #expect(KeyboardChain.neighbour(of: 0, count: 3, .next) == 1)
+        #expect(KeyboardChain.neighbour(of: 2, count: 3, .next) == nil)
+    }
+
+    @Test func fieldsAreReadTopDownThenLeftToRight() {
+        let left = CGRect(x: 0, y: 100, width: 50, height: 30)
+        let right = CGRect(x: 100, y: 102, width: 50, height: 30)
+        let below = CGRect(x: 0, y: 200, width: 50, height: 30)
+        #expect(KeyboardChain.precedes(left, right))
+        #expect(!KeyboardChain.precedes(right, left))
+        #expect(KeyboardChain.precedes(right, below))
+    }
+
+    /// No number moves under a finger any more.
+    @Test func theCounterHasNoDrag() throws {
+        let text = try String(contentsOf: BrewJourneySupport.kohiRoot().appending(path: "Design/RollingCounter.swift"))
+        #expect(!text.contains("DragGesture"))
+    }
+}

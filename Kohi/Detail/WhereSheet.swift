@@ -86,11 +86,13 @@ struct WhereSheet: View {
                 .padding(.top, 8)
                 .padding(.bottom, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle(Copy.placeTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDoneButton()
             .toolbarColorScheme(.light, for: .navigationBar)
             .tint(Palette.ink)
             .toolbar {

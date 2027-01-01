@@ -100,9 +100,11 @@ struct RoasterSheet: View {
                 .padding(.top, 14)
                 .padding(.bottom, 40)
                 .fieldKeyboardClearance()
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())
+            .keyboardDoneButton()
             .navigationTitle("Add roaster")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

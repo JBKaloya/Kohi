@@ -51,11 +51,13 @@ struct CompareView: View {
                 .padding(.horizontal, 26)
                 .padding(.top, 14)
                 .padding(.bottom, 60)
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("Compare")
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDoneButton()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.fontWeight(.medium)

@@ -24,8 +24,22 @@ struct NumberRange: Equatable, Sendable {
         return (bounded * scale).rounded() / scale
     }
 
+    /// A number typed is kept as typed, within the bounds: the step is what
+    /// a key adds, not what the keyboard may write.
+    func typed(_ raw: Double) -> Double {
+        let scale = pow(10, Double(decimals))
+        return (Swift.min(max, Swift.max(min, raw)) * scale).rounded() / scale
+    }
+
+    static let mineralDrops = NumberRange(min: 0, max: 60, step: 1, decimals: 0, default: 1)
     static let dose = NumberRange(min: 1, max: 80, step: 0.1, decimals: 1, default: 15)
     static let water = NumberRange(min: 10, max: 1500, step: 1, decimals: 0, default: 250)
+    /// What one pour adds. The half gram a split leaves is shown when there
+    /// is one: 20.5 g does not read 21.
+    static func poured(_ grams: Double?) -> NumberRange {
+        let half = grams.map { $0 != $0.rounded() } ?? false
+        return NumberRange(min: 0, max: 1500, step: half ? 0.5 : 1, decimals: half ? 1 : 0, default: 50)
+    }
     static let beverage = NumberRange(min: 5, max: 150, step: 1, decimals: 0, default: 36)
     /// The water side of 1:x.
     static let ratio = NumberRange(min: 1, max: 30, step: 0.1, decimals: 1, default: 15)

@@ -363,6 +363,7 @@ struct GridScreen: View {
                         flow = nil
                     }
                 )
+                .hostsKeyboardBar()
                 .appEnvironment(appEnvironment)
             }
             .navigationDestination(item: $selection) { card in
@@ -402,10 +403,12 @@ struct GridScreen: View {
             }
             .fullScreenCover(isPresented: $composesTasting) {
                 TastingFlow(onSaved: { _ in showTastings() })
+                    .hostsKeyboardBar()
                     .appEnvironment(appEnvironment)
             }
             .fullScreenCover(item: $cupScan) { cup in
                 TastingFlow(place: cup.place, scan: cup.scan, onSaved: { _ in showTastings() })
+                    .hostsKeyboardBar()
                     .appEnvironment(appEnvironment)
             }
             .sheet(item: $askingScan, onDismiss: {

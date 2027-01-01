@@ -22,6 +22,7 @@ nonisolated enum RecipeUpdateOffer {
             var note: String
             var agitation: Agitation?
             var accessories: Set<UUID>
+            var valves: [ValveTurn]
         }
 
         init(dose: Double?, liquid: Double?, steps: [RecipeStep]) {
@@ -35,7 +36,8 @@ nonisolated enum RecipeUpdateOffer {
                     mass: $0.action.acceptsMass ? $0.targetMass.map(Self.tenth) : nil,
                     note: $0.note.trimmingCharacters(in: .whitespacesAndNewlines),
                     agitation: $0.agitation,
-                    accessories: Set($0.accessoryIDs)
+                    accessories: Set($0.accessoryIDs),
+                    valves: $0.valves ?? []
                 )
             }
         }
@@ -80,6 +82,6 @@ nonisolated enum RecipeUpdateOffer {
         }
         let steps = (brew.recipeSnapshot?.steps ?? []).filter { $0.action != .rinse }
         next.steps = PourSplit.inTimeOrder(recipe.steps.filter { $0.action == .rinse } + steps)
-        return next
+        return next.timedBySteps()
     }
 }

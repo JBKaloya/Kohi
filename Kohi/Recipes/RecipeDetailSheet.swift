@@ -125,9 +125,11 @@ struct RecipeDetailSheet: View {
                 .padding(.horizontal, 26)
                 .padding(.top, 16)
                 .padding(.bottom, canBrew ? 80 : 24)
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())
+            .keyboardDoneButton()
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
@@ -210,6 +212,7 @@ struct RecipeDetailSheet: View {
                     )
                 }
             )
+            .hostsKeyboardBar()
             .appEnvironment(appEnvironment)
         }
     }

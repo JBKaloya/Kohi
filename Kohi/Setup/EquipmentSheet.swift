@@ -73,6 +73,7 @@ struct EquipmentSheet: View {
                     .padding(.top, 14)
                     .padding(.bottom, 44)
                     .fieldKeyboardClearance()
+                    .closesKeyboardOnTap()
                 }
                 .scrollIndicators(.hidden)
                 .background(Palette.paper.ignoresSafeArea())
@@ -281,8 +282,8 @@ struct EquipmentSheet: View {
 
     private var espressoSection: some View {
         VStack(spacing: 16) {
-            RollingCounter("Basket", value: $draft.basketG, range: .basket, unit: "g", placeholder: Placeholders.text(.espressoBasket))
-            RollingCounter("Pressure", value: $draft.pressureBar, range: .pressure, unit: "bar", placeholder: Placeholders.text(.espressoPressure))
+            RollingCounter("Basket", value: $draft.basketG, range: .basket, unit: "g")
+            RollingCounter("Pressure", value: $draft.pressureBar, range: .pressure, unit: "bar")
         }
     }
 
@@ -301,7 +302,7 @@ struct EquipmentSheet: View {
 
     private var scaleSection: some View {
         VStack(spacing: 16) {
-            RollingCounter("Resolution", value: $draft.resolutionG, range: .resolution, unit: "g", placeholder: Placeholders.text(.scaleResolution))
+            RollingCounter("Resolution", value: $draft.resolutionG, range: .resolution, unit: "g")
             FormField(label: "Timer") {
                 Toggle("Built-in timer", isOn: $draft.hasTimer.orFalse)
                     .labelsHidden()

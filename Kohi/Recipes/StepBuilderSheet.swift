@@ -33,7 +33,10 @@ struct StepBuilderSheet: View {
         case grams = "g"
         var id: String { rawValue }
     }
-    @State private var splitUnit: SplitUnit = .percent
+    @State private var splitUnit: SplitUnit = .grams
+    /// What the draft was under each dripper it has been.
+    @State private var methods = MethodMemory()
+    @State private var showsSplitAdvanced = false
 
     @State private var tapCount = 0
     /// The parts last written, held across total changes so rounding to the
@@ -41,14 +44,9 @@ struct StepBuilderSheet: View {
     @State private var shares: [Double]?
     /// The ratio a run of dose changes keeps, before rounding.
     @State private var heldRatio: Double?
-    @FocusState private var focus: Field?
     @State private var keyboardUp = false
     /// The counter being typed in, kept by Save even with the keyboard up.
     @State private var pendingEntry = PendingEntry()
-
-    private enum Field: Hashable {
-        case at(UUID), until(UUID)
-    }
 
     init(
         draft: Recipe,
@@ -62,6 +60,12 @@ struct StepBuilderSheet: View {
     ) {
         var draft = draft
         draft.steps.removeAll { $0.action == .rinse }
+        // The time used to be typed apart. The last step takes it as its end,
+        // so one number is left and the steps give it.
+        if let last = draft.steps.last, last.action.hasUntil, last.untilSeconds == nil,
+           let seconds = draft.seconds, seconds > last.at {
+            draft.steps[draft.steps.count - 1].untilSeconds = seconds
+        }
         _draft = State(initialValue: draft)
         self.saveAs = saveAs
         self.creating = creating
@@ -104,31 +108,18 @@ struct StepBuilderSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        headerGroup
-                        totalsGroup
-                        if PourSplitEditing.showsSplit(draft) { splitGroup }
-                        if editsEverything { parametersGroup }
-                        stepsGroup
-                    }
-                    .padding(.horizontal, 26)
-                    .padding(.top, 16)
-                    .padding(.bottom, 44)
-                    .background {
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture { dismissKeyboard() }
-                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    headerGroup
+                    totalsGroup
+                    if PourSplitEditing.showsSplit(draft) { splitGroup }
+                    if editsEverything { parametersGroup }
+                    stepsGroup
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: focus) { _, field in
-                    guard let field else { return }
-                    withAnimation(Motion.snappy) {
-                        proxy.scrollTo(field, anchor: Self.focusAnchor)
-                    }
-                }
+                .padding(.horizontal, 26)
+                .padding(.top, 16)
+                .padding(.bottom, 44)
+                .closesKeyboardOnTap()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !keyboardUp {
@@ -173,13 +164,6 @@ struct StepBuilderSheet: View {
         .tint(Palette.ink)
         .environment(\.pendingEntry, pendingEntry)
         .haptic(.tap, trigger: tapCount)
-        #if DEBUG
-        .task {
-            guard DebugHooks.keyboardRepro != nil, let last = draft.steps.last else { return }
-            try? await Task.sleep(for: .milliseconds(900))
-            focus = .at(last.id)
-        }
-        #endif
     }
 
     // MARK: - Header
@@ -193,18 +177,14 @@ struct StepBuilderSheet: View {
                 presence: .useful
             )
             DictationField(text: $draft.name, vocabulary: { CoffeeLexicon.recipes(recipes.recipes) })
-            if asksMethod {
-                RollingPicker(
-                    label: "Method",
-                    options: BrewMethod.allCases.map { RollOption(id: $0, name: $0.label) },
-                    selection: Binding(
-                        get: { draft.method },
-                        set: {
-                            tapCount += 1
-                            draft = RecipeCreation.switching(draft, to: $0)
-                        }
-                    )
-                )
+            if editsEverything {
+                BrewerChoice(type: draft.brewerKind) { type in
+                    tapCount += 1
+                    pendingEntry.keep()
+                    draft = methods.switching(draft, to: type)
+                    shares = nil
+                    heldRatio = nil
+                }
             }
         }
     }
@@ -268,20 +248,14 @@ struct StepBuilderSheet: View {
                 Copy.services,
                 value: serviceCountBinding,
                 range: NumberRange(
-                    min: Double(PourSplit.serviceRange.lowerBound),
-                    max: Double(PourSplit.serviceRange.upperBound),
+                    min: Double(PourSplit.serviceRange.lowerBound - bloomsCounted),
+                    max: Double(PourSplit.serviceRange.upperBound - bloomsCounted),
                     step: 1,
                     decimals: 0,
                     default: 3
                 ),
                 labelWidth: 74
             )
-            HStack(spacing: 10) {
-                Text(Copy.countTheBloom).catalogueLabel()
-                Spacer(minLength: 0)
-                LiquidToggle(isOn: countsBloomBinding, label: Copy.countTheBloom, height: 24)
-            }
-            .frame(minHeight: 44)
             if split == nil {
                 Text(Copy.addASecondPour)
                     .font(Typography.tag)
@@ -294,34 +268,21 @@ struct StepBuilderSheet: View {
                         .foregroundStyle(Palette.inkMuted)
                 }
                 let percents = split.percents
-                ChipPicker(
-                    items: SplitUnit.allCases,
-                    label: \.rawValue,
-                    selection: Binding(get: { splitUnit }, set: { if let unit = $0 { splitUnit = unit } }),
-                    allowsDeselect: false,
-                    onPick: { tapCount += 1 }
-                )
+                unitChips
+                let names = StepNaming.titles(split.services.map(\.action))
                 ForEach(Array(split.services.enumerated()), id: \.element.stepID) { index, service in
-                    let label = "\(index + 1) · \(service.action.label)"
-                    if index == split.services.count - 1 {
-                        HStack {
-                            Text(label).catalogueLabel().frame(width: 74, alignment: .leading)
-                            Text("\(percents[index]) % · \(GrindRange.number(service.grams)) g · \(Copy.theRest.lowercased())")
-                                .font(Typography.value)
-                                .foregroundStyle(Palette.inkMuted)
-                        }
-                    } else if splitUnit == .grams {
+                    if splitUnit == .grams {
                         RollingCounter(
-                            label,
+                            names[index],
                             value: gramsBinding(at: index),
-                            range: .water,
+                            range: .poured(service.grams),
                             unit: "g",
                             labelWidth: 74,
                             hint: "\(percents[index]) %"
                         )
                     } else {
                         RollingCounter(
-                            label,
+                            names[index],
                             value: shareBinding(at: index),
                             range: .share,
                             unit: "%",
@@ -331,15 +292,61 @@ struct StepBuilderSheet: View {
                     }
                 }
             }
+            if draft.steps.contains(where: { $0.action == .bloom }) { splitAdvanced }
         }
+    }
+
+    /// Whether the bloom has a part of its own changes how the parts are
+    /// read, never the water. It is a question for few recipes.
+    @ViewBuilder
+    private var splitAdvanced: some View {
+        Button {
+            tapCount += 1
+            withAnimation(Motion.quick) { showsSplitAdvanced.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Text(Copy.advanced).catalogueLabel()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Palette.inkMuted)
+                    .rotationEffect(.degrees(showsSplitAdvanced ? 90 : 0))
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showsSplitAdvanced ? "Open" : "Closed")
+        if showsSplitAdvanced {
+            HStack(spacing: 10) {
+                Text(Copy.countTheBloom).catalogueLabel()
+                Spacer(minLength: 0)
+                LiquidToggle(isOn: countsBloomBinding, label: Copy.countTheBloom, height: 24)
+            }
+            .frame(minHeight: 44)
+            Text(Copy.countTheBloomDetail)
+                .font(Typography.tag)
+                .foregroundStyle(Palette.inkMuted)
+        }
+    }
+
+    /// The bloom is not a pour: "3" is a bloom and three pours. The parts
+    /// may still count it as one of them.
+    private var bloomsCounted: Int {
+        split?.services.contains { $0.action == .bloom } == true ? 1 : 0
     }
 
     private var serviceCountBinding: Binding<Double?> {
         Binding(
-            get: { split.map { Double($0.services.count) } },
+            get: {
+                if let split { return Double(split.services.count - bloomsCounted) }
+                let pours = draft.steps.filter { PourSplit.carriesWater($0.action) && $0.action != .bloom }.count
+                return pours > 0 ? Double(pours) : nil
+            },
             set: { value in
                 guard let value, let total = RecipeScaling.liquid(of: draft) else { return }
-                let count = Int(value.rounded())
+                // The bloom to come counts too: 2 is two pours, not a bloom and one.
+                let blooms = countsBloom && PourSplit.opensWithBloom(draft.steps) ? 1 : 0
+                let count = Int(value.rounded()) + blooms
                 guard count != split?.services.count else { return }
                 tapCount += 1
                 draft.steps = PourSplit.restructuring(
@@ -367,7 +374,7 @@ struct StepBuilderSheet: View {
             get: { split.map { Double($0.percents[index]) } },
             set: { value in
                 guard let value, let split, let total = RecipeScaling.liquid(of: draft) else { return }
-                let next = PourSplit.setting(share: value / 100, at: index, in: split.services.map(\.share))
+                let next = PourSplit.settingAny(share: value / 100, at: index, in: split.services.map(\.share))
                 draft.steps = PourSplit.applying(shares: next, to: draft.steps, total: total, countsBloom: countsBloom)
                 shares = next
             }
@@ -390,16 +397,14 @@ struct StepBuilderSheet: View {
     private var parametersGroup: some View {
         FieldGroup(title: "Parameters") {
             RollingCounter("Temp", value: $draft.temperature, range: .temperature, unit: "°C", labelWidth: 74)
-            RollingCounter("Time", value: secondsBinding, range: .brewTime, unit: "s", labelWidth: 74)
-            TextRow(label: "Grind", text: $draft.grindLabel, placeholder: "medium-fine", capitalization: .never)
+            RecipeGrindField(recipe: $draft)
+            // Without steps nothing else says how long it takes.
+            if draft.steps.isEmpty {
+                FormField(label: "Time", labelWidth: 74, isEmpty: draft.seconds == nil) {
+                    TimeField("Time", seconds: $draft.seconds)
+                }
+            }
         }
-    }
-
-    private var secondsBinding: Binding<Double?> {
-        Binding(
-            get: { draft.seconds.map(Double.init) },
-            set: { draft.seconds = $0.map { Int($0.rounded()) } }
-        )
     }
 
     // MARK: - Totals
@@ -432,12 +437,108 @@ struct StepBuilderSheet: View {
         }
     }
 
+    /// Grams or percent, the same choice for the split and for the steps.
+    private var unitChips: some View {
+        ChipPicker(
+            items: SplitUnit.allCases,
+            label: \.rawValue,
+            selection: Binding(get: { splitUnit }, set: { if let unit = $0 { splitUnit = unit } }),
+            allowsDeselect: false,
+            onPick: { tapCount += 1 }
+        )
+        .fixedSize()
+    }
+
+    // MARK: - Valve
+
+    /// Offered on its own to who has a dripper with a valve, and kept in
+    /// sight on a recipe that uses one.
+    private var showsValve: Bool { offersValve || ValveTimeline.start(of: draft.steps) != nil }
+
+    private var offersValve: Bool {
+        guard draft.method != .espresso else { return false }
+        return draft.brewerKind == .immersionSwitch
+            || setup.equipment.contains { BrewKit.hasValve($0) }
+    }
+
+    private var valveStart: some View {
+        FormField(label: "Valve at start", labelWidth: 110) {
+            ChipPicker(
+                items: [ValveState.closed, .open],
+                label: { $0 == .open ? "Open" : "Closed" },
+                selection: Binding(
+                    get: { ValveTimeline.start(of: draft.steps) },
+                    set: { draft.steps = ValveTimeline.starting($0, in: draft.steps) }
+                ),
+                onPick: { tapCount += 1 }
+            )
+        }
+        .padding(.bottom, 14)
+    }
+
+    private func addValve(to index: Int) {
+        guard draft.steps.indices.contains(index) else { return }
+        tapCount += 1
+        withAnimation(Motion.quick) {
+            draft.steps = ValveTimeline.adding(to: index, in: draft.steps)
+        }
+    }
+
+    @ViewBuilder
+    private func valveRows(index: Int) -> some View {
+        let step = draft.steps[index]
+        ForEach(step.valves ?? []) { turn in
+            // The start is said above the steps, once.
+            if step.at + turn.after > 0 {
+                HStack(spacing: 12) {
+                    Button {
+                        tapCount += 1
+                        draft.steps = ValveTimeline.replacing(turn, with: ValveTurn(turn.state.other, after: turn.after), at: index, in: draft.steps)
+                    } label: {
+                        Label(turn.state.instruction, systemImage: turn.state == .open ? "lock.open" : "lock")
+                            .font(Typography.value)
+                            .foregroundStyle(Palette.ink)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Switches between open and close")
+                    Text("at").catalogueLabel()
+                    TimeField(turn.state.instruction, seconds: Binding<Int>(
+                        get: { step.at + turn.after },
+                        set: { draft.steps = ValveTimeline.moving(turn, of: index, to: $0, in: draft.steps) }
+                    ))
+                    Spacer(minLength: 0)
+                    Button {
+                        tapCount += 1
+                        withAnimation(Motion.quick) {
+                            draft.steps = ValveTimeline.replacing(turn, with: nil, at: index, in: draft.steps)
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Palette.inkMuted)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove the valve change")
+                }
+            }
+        }
+    }
+
     // MARK: - Steps list
 
     private var stepsGroup: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Steps").catalogueLabel()
-                .padding(.bottom, 14)
+            HStack(alignment: .center) {
+                Text("Steps").catalogueLabel()
+                Spacer(minLength: 12)
+                if draft.steps.contains(where: \.action.acceptsMass) { unitChips }
+            }
+            .padding(.bottom, 14)
+
+            if showsValve, !draft.steps.isEmpty { valveStart }
 
             if draft.steps.isEmpty {
                 Text("No steps yet — add a pour or a step below.")
@@ -458,15 +559,12 @@ struct StepBuilderSheet: View {
         }
     }
 
-    /// The focused time lands in the upper third, with the rest of its step
-    /// visible under it rather than pressed against the keyboard bar.
-    static let focusAnchor = UnitPoint(x: 0.5, y: 0.3)
-
     // MARK: - Step row
 
     private func stepRow(step: RecipeStep, index: Int) -> some View {
         let isFirst = index == 0
         let isLast = index == draft.steps.count - 1
+        let title = StepNaming.titles(for: draft.steps)[safe: index] ?? step.action.label
 
         return HStack(alignment: .top, spacing: 12) {
             // ── Timeline column ──────────────────────────────────────────
@@ -481,9 +579,15 @@ struct StepBuilderSheet: View {
                     Circle()
                         .fill(Palette.ink)
                         .frame(width: 22, height: 22)
-                    Text("\(index + 1)")
-                        .font(Typography.label)
-                        .foregroundStyle(Palette.paper)
+                    if let number = StepNaming.pourNumber(at: index, in: draft.steps) {
+                        Text("\(number)")
+                            .font(Typography.label)
+                            .foregroundStyle(Palette.paper)
+                    } else {
+                        Image(systemName: step.action.symbol)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Palette.paper)
+                    }
                 }
 
                 // Bottom connector line (hidden on last step).
@@ -497,7 +601,7 @@ struct StepBuilderSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Card header: action name + move controls + delete X
                 HStack(alignment: .center, spacing: 8) {
-                    Text(step.action.label)
+                    Text(title)
                         .font(Typography.value)
                         .foregroundStyle(Palette.ink)
 
@@ -507,8 +611,7 @@ struct StepBuilderSheet: View {
                     if !isFirst {
                         Button {
                             tapCount += 1
-                            draft.steps.move(fromOffsets: IndexSet([index]),
-                                             toOffset: index - 1)
+                            edit { StepEditing.swapping(index - 1, in: $0) }
                         } label: {
                             Image(systemName: "chevron.up")
                                 .font(.system(size: 10, weight: .semibold))
@@ -522,8 +625,7 @@ struct StepBuilderSheet: View {
                     if !isLast {
                         Button {
                             tapCount += 1
-                            draft.steps.move(fromOffsets: IndexSet([index]),
-                                             toOffset: index + 2)
+                            edit { StepEditing.swapping(index, in: $0) }
                         } label: {
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 10, weight: .semibold))
@@ -538,7 +640,7 @@ struct StepBuilderSheet: View {
                     Button {
                         tapCount += 1
                         withAnimation(Motion.quick) {
-                            draft.steps.removeAll { $0.id == step.id }
+                            edit { StepEditing.removing(at: index, from: $0) }
                         }
                     } label: {
                         Image(systemName: "xmark")
@@ -574,59 +676,49 @@ struct StepBuilderSheet: View {
         // Action picker
         FormField(label: "Action") {
             ChipPicker(
-                items: availableActions,
+                items: mainActions + moreActions,
                 label: \.label,
                 selection: Binding(
                     get: { Optional(stepBinding.wrappedValue.action) },
-                    set: { if let a = $0 { stepBinding.wrappedValue.action = a } }
+                    set: { action in
+                        guard let action else { return }
+                        edit { StepEditing.settingAction(action, at: index, in: $0, water: RecipeScaling.liquid(of: draft)) }
+                    }
                 ),
                 allowsDeselect: false,
                 onPick: { tapCount += 1 }
             )
         }
 
-        // Mass
+        // What this step pours, then what the scale reads.
         if step.action.acceptsMass {
-            RollingCounter("Mass", value: Binding(
-                get: { stepBinding.wrappedValue.targetMass },
-                set: { stepBinding.wrappedValue.targetMass = $0 }
-            ), range: .water, unit: "g", labelWidth: 74)
-            .padding(.top, 8)
+            pouredFields(step: step, index: index)
+                .padding(.top, 8)
         }
 
         // Timing
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 24) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("At").catalogueLabel()
-                TextField("0:00", text: stepTimeBinding(Binding(
+                TimeField("Starts at", seconds: Binding<Int>(
                     get: { stepBinding.wrappedValue.at },
-                    set: { stepBinding.wrappedValue.at = $0 }
-                )))
-                .formValue()
-                .keyboardType(.numbersAndPunctuation)
-                .focused($focus, equals: .at(step.id))
-                .frame(width: 56)
-                .id(Field.at(step.id))
+                    set: { at in edit { StepEditing.settingStart(at, at: index, in: $0) } }
+                ))
             }
-
             if step.action.hasUntil {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Until").catalogueLabel()
-                    TextField("0:00", text: stepTimeBinding(Binding(
+                    TimeField("Ends at", seconds: Binding<Int?>(
                         get: { stepBinding.wrappedValue.untilSeconds },
-                        set: { draft.steps = StepEditing.settingUntil($0, at: index, in: draft.steps) }
-                    )))
-                    .formValue()
-                    .keyboardType(.numbersAndPunctuation)
-                    .focused($focus, equals: .until(step.id))
-                    .frame(width: 56)
-                    .id(Field.until(step.id))
+                        set: { until in edit { StepEditing.settingUntil(until, at: index, in: $0) } }
+                    ))
                 }
             }
-
             Spacer(minLength: 0)
         }
         .padding(.top, 8)
+
+        if index < draft.steps.count { valveRows(index: index) }
 
         // Agitation
         if step.action == .pour || step.action == .bloom {
@@ -662,6 +754,51 @@ struct StepBuilderSheet: View {
             .padding(.top, 8)
     }
 
+    @ViewBuilder
+    private func pouredFields(step: RecipeStep, index: Int) -> some View {
+        let added = StepEditing.added(draft.steps)[safe: index] ?? nil
+        let total = RecipeScaling.liquid(of: draft) ?? 0
+        VStack(alignment: .leading, spacing: 4) {
+            if splitUnit == .percent, total > 0 {
+                RollingCounter(
+                    draft.method == .espresso ? "Out" : "Pour",
+                    value: Binding(
+                        get: { added.map { ($0 / total * 100).rounded() } },
+                        set: { value in
+                            guard let value else { return }
+                            edit { StepEditing.settingAdded(RecipeScaling.roundHalf(total * value / 100), at: index, in: $0) }
+                        }
+                    ),
+                    range: .share,
+                    unit: "%",
+                    labelWidth: 74,
+                    hint: added.map { "\(GrindRange.number($0)) g" }
+                )
+            } else {
+                RollingCounter(
+                    draft.method == .espresso ? "Out" : "Pour",
+                    value: Binding(
+                        get: { added ?? nil },
+                        set: { value in
+                            guard let value else { return }
+                            edit { StepEditing.settingAdded(value, at: index, in: $0) }
+                        }
+                    ),
+                    range: .poured(added),
+                    unit: "g",
+                    labelWidth: 74
+                )
+            }
+            if draft.method != .espresso, let mass = step.targetMass {
+                Text("\(GrindRange.number(mass)) g on the scale")
+                    .font(Typography.tag)
+                    .foregroundStyle(Palette.inkMuted)
+                    .monospacedDigit()
+                    .padding(.leading, 86)
+            }
+        }
+    }
+
     /// Multi-select chips for accessories attached to this step.
     @ViewBuilder
     private func accessoryChips(stepBinding: Binding<RecipeStep>) -> some View {
@@ -688,12 +825,14 @@ struct StepBuilderSheet: View {
     /// A step between two others, on the timeline between their badges.
     private func insertButton(after index: Int) -> some View {
         Menu {
-            ForEach(availableActions, id: \.self) { action in
-                Button(action.label) {
-                    tapCount += 1
-                    withAnimation(Motion.quick) {
-                        draft.steps = StepEditing.inserting(action, after: index, in: draft.steps)
-                    }
+            ForEach(mainActions, id: \.self) { insertItem($0, after: index) }
+            if offersValve {
+                Button("Valve") { addValve(to: index) }
+            }
+            Menu(Copy.moreActions) {
+                ForEach(moreActions, id: \.self) { insertItem($0, after: index) }
+                if !offersValve, draft.method != .espresso {
+                    Button("Valve") { addValve(to: index) }
                 }
             }
         } label: {
@@ -710,57 +849,90 @@ struct StepBuilderSheet: View {
         .padding(.leading, -11)
     }
 
+    private func insertItem(_ action: StepAction, after index: Int) -> some View {
+        Button(action.label) {
+            tapCount += 1
+            withAnimation(Motion.quick) {
+                edit { StepEditing.inserting(action, after: index, in: $0, water: RecipeScaling.liquid(of: draft)) }
+            }
+        }
+    }
+
     // MARK: - Add buttons
 
     private var addStepButtons: some View {
-        HStack(spacing: 16) {
-            // The pouring verb differs by method: you pour a V60, you pull a
-            // shot. Both come from the method's own action list.
-            Button {
-                tapCount += 1
-                appendStep(action: primaryAction)
-            } label: {
-                Label(primaryAction.label, systemImage: "plus")
-                    .font(Typography.label)
-                    .tracking(Typography.labelTracking)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Palette.inkMuted)
+        ChipRail {
+            ForEach(mainActions, id: \.self) { action in
+                addButton(action.label) { appendStep(action: action) }
             }
-            .buttonStyle(.plain)
-
-            Button {
-                tapCount += 1
-                appendStep(action: .wait)
-            } label: {
-                Label("Step", systemImage: "plus")
-                    .font(Typography.label)
-                    .tracking(Typography.labelTracking)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Palette.inkMuted)
+            if offersValve, !draft.steps.isEmpty {
+                addButton("Valve") { addValve(to: valveTarget) }
             }
-            .buttonStyle(.plain)
+            Menu {
+                ForEach(moreActions, id: \.self) { action in
+                    Button(action.label) {
+                        tapCount += 1
+                        appendStep(action: action)
+                    }
+                }
+                if !offersValve, draft.method != .espresso, !draft.steps.isEmpty {
+                    Button("Valve") { addValve(to: valveTarget) }
+                }
+            } label: {
+                addLabel(Copy.moreActions)
+            }
         }
         .padding(.top, draft.steps.isEmpty ? 0 : 12)
     }
 
-    /// The method's main mass-carrying action — Pour on a V60, Shot on an
-    /// espresso, Fill on a moka.
-    private var primaryAction: StepAction {
-        DefaultSequence.actions(for: draft.method).first(where: \.acceptsMass) ?? .pour
+    private func addButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            tapCount += 1
+            action()
+        } label: {
+            addLabel(title)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func addLabel(_ title: String) -> some View {
+        Label(title, systemImage: "plus")
+            .font(Typography.label)
+            .tracking(Typography.labelTracking)
+            .textCase(.uppercase)
+            .foregroundStyle(Palette.inkMuted)
+            .frame(minHeight: 44)
+            .padding(.trailing, 8)
+            .contentShape(Rectangle())
+    }
+
+    /// The step the valve lands in from the row under the list: the last one
+    /// that is not the drawdown. Its time can then be typed anywhere.
+    private var valveTarget: Int {
+        draft.steps.lastIndex { !StepEditing.isDrawdown($0) } ?? max(draft.steps.count - 1, 0)
     }
 
     private func appendStep(action: StepAction) {
-        let prevAt = draft.steps.last?.untilSeconds ?? draft.steps.last?.at ?? 0
-        let at = prevAt + 15
-        let mass: Double? = action.acceptsMass
-            ? (RecipeScaling.liquid(of: draft) ?? (lastPourMass ?? 0) + 50)
-            : nil
-        draft.steps.append(RecipeStep(
-            at: at,
-            action: action,
-            targetMass: mass,
-            untilSeconds: at + 20
-        ))
+        withAnimation(Motion.quick) {
+            edit { StepEditing.appending(action, to: $0, water: RecipeScaling.liquid(of: draft)) }
+        }
+    }
+
+    /// Every change to the list goes through here: a step touched is no
+    /// longer the default one, and the time stays the end of the last.
+    private func edit(_ change: ([RecipeStep]) -> [RecipeStep]) {
+        let before = draft.steps
+        var next = change(before)
+        guard next != before else { return }
+        for index in next.indices { next[index].derived = false }
+        // A last step that has no end of its own keeps what was left after it.
+        if let old = before.last, let new = next.last, old.id == new.id, !new.action.hasUntil,
+           let seconds = draft.seconds {
+            draft.seconds = max(seconds + new.at - old.at, new.at)
+        }
+        draft.steps = next
+        draft.seconds = draft.totalSeconds
+        shares = nil
     }
 
     // MARK: - Footer
@@ -768,12 +940,16 @@ struct StepBuilderSheet: View {
     private var stepFooter: some View {
         let maxMass = lastPourMass ?? 0
         let target = RecipeScaling.liquid(of: draft) ?? 0
-        let time = draft.timeLabel ?? "—"
 
         return VStack(alignment: .leading, spacing: 6) {
-            Text("Last pour \(GrindRange.number(maxMass)) g · \(time)")
-                .font(Typography.tag)
-                .foregroundStyle(Palette.inkMuted)
+            HStack(alignment: .firstTextBaseline) {
+                Text(Copy.totalBrewTime).catalogueLabel()
+                Spacer()
+                Text("\(GrindRange.number(maxMass)) g · \(draft.timeLabel ?? "—")")
+                    .font(Typography.value)
+                    .foregroundStyle(Palette.ink)
+                    .monospacedDigit()
+            }
 
             // Warn when the sequence never reaches the declared total.
             if target > 0, maxMass < target - 1 {
@@ -829,57 +1005,30 @@ struct StepBuilderSheet: View {
             recipe.name = Recipe.expressTitle(family: recipe.method.family)
         }
         recipe.evidence = .unverified
-        return recipe
+        return recipe.timedBySteps()
     }
 
     private func save() {
         pendingEntry.keep()
-        draft.steps.sort { $0.at < $1.at }
-        if draft.name.trimmingCharacters(in: .whitespaces).isEmpty {
-            draft.name = Recipe.expressTitle(family: draft.method.family)
-        }
+        draft = finished(draft)
         draft.source = saveAs
-        draft.evidence = .unverified
         onSave(draft)
         dismiss()
     }
 
     // MARK: - Helpers
 
-    /// Actions offered for the draft's method, plus whatever a step already
-    /// uses — editing an imported recipe must not silently drop its action.
-    private var availableActions: [StepAction] {
+    /// The few used on every recipe of this kind, one touch away.
+    private var mainActions: [StepAction] { DefaultSequence.mainActions(for: draft.method) }
+
+    /// The others, plus whatever a step already uses: editing an imported
+    /// recipe must not silently drop its action.
+    private var moreActions: [StepAction] {
         var actions = DefaultSequence.actions(for: draft.method).filter { $0 != .rinse }
         for step in draft.steps where !actions.contains(step.action) {
             actions.append(step.action)
         }
-        return actions
-    }
-
-    private func stepTimeBinding(_ value: Binding<Int>) -> Binding<String> {
-        Binding(
-            get: { formatSeconds(value.wrappedValue) },
-            set: { value.wrappedValue = parseTimeString($0) ?? value.wrappedValue }
-        )
-    }
-
-    private func stepTimeBinding(_ value: Binding<Int?>) -> Binding<String> {
-        Binding(
-            get: { value.wrappedValue.map(formatSeconds) ?? "" },
-            set: { value.wrappedValue = parseTimeString($0) }
-        )
-    }
-
-    private func formatSeconds(_ s: Int) -> String {
-        String(format: "%d:%02d", s / 60, s % 60)
-    }
-
-    private func parseTimeString(_ text: String) -> Int? {
-        let parts = text.split(separator: ":")
-        if parts.count == 2, let m = Int(parts[0]), let s = Int(parts[1]) {
-            return m * 60 + s
-        }
-        return Int(text)
+        return actions.filter { !mainActions.contains($0) }
     }
 }
 

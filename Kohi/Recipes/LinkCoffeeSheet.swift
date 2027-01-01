@@ -53,9 +53,9 @@ struct LinkCoffeeSheet: View {
                 .padding(.horizontal, 26)
                 .padding(.top, 16)
                 .padding(.bottom, 44)
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle(Copy.addTheCoffee)
             .navigationBarTitleDisplayMode(.inline)

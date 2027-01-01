@@ -61,7 +61,6 @@ struct RecipeEditSheet: View {
                             RollingCounter("Water", value: $draft.water, range: .water, unit: "g", labelWidth: 74)
                         }
                         RollingCounter("Temp", value: $draft.temperature, range: .temperature, unit: "°C", labelWidth: 74)
-                        RollingCounter("Time", value: secondsBinding, range: .brewTime, unit: "s", labelWidth: 74)
                         TextRow(label: "Grind", text: $draft.grindLabel, placeholder: "medium-fine",
                                 capitalization: .never)
                     }
@@ -82,6 +81,7 @@ struct RecipeEditSheet: View {
                 .padding(.top, 16)
                 .padding(.bottom, 44)
                 .fieldKeyboardClearance()
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())

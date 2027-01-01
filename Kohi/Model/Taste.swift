@@ -34,7 +34,9 @@ nonisolated struct BrewStep: Identifiable, Codable, Hashable, Sendable {
     /// Where this sat in the recipe, so a real step can be matched to a plan.
     var index: Int
     var action: StepAction
-    /// When the step was actually started, in seconds from the start.
+    /// Seconds from the start. On a step the timer recorded, when it ended:
+    /// the reading of pour rates and deviations rests on that. `startedAt`
+    /// says when it began. On an edited or narrated step, when it began.
     var at: Int
     /// The mass in the vessel when the step ended, if the scale was read.
     var mass: Double?
@@ -45,6 +47,10 @@ nonisolated struct BrewStep: Identifiable, Codable, Hashable, Sendable {
     var skipped: Bool
     var agitation: Agitation?
     var agitationSkipped: Bool
+    /// When the timer opened the step. Nil on anything it did not record,
+    /// and on brews from before it was kept.
+    var startedAt: Int?
+    var valves: [ValveTurn]?
 
     init(
         id: UUID = UUID(),
@@ -57,7 +63,9 @@ nonisolated struct BrewStep: Identifiable, Codable, Hashable, Sendable {
         note: String = "",
         skipped: Bool = false,
         agitation: Agitation? = nil,
-        agitationSkipped: Bool = false
+        agitationSkipped: Bool = false,
+        startedAt: Int? = nil,
+        valves: [ValveTurn]? = nil
     ) {
         self.id = id
         self.index = index
@@ -70,10 +78,15 @@ nonisolated struct BrewStep: Identifiable, Codable, Hashable, Sendable {
         self.skipped = skipped
         self.agitation = agitation
         self.agitationSkipped = agitationSkipped
+        self.startedAt = startedAt
+        self.valves = valves
     }
 
+    /// When the step began, which is the time it is read at.
+    var began: Int { startedAt ?? at }
+
     var timeLabel: String {
-        String(format: "%d:%02d", at / 60, at % 60)
+        String(format: "%d:%02d", began / 60, began % 60)
     }
 
     var actionLabel: String {
@@ -107,5 +120,7 @@ nonisolated extension BrewStep {
         skipped = try c.decodeIfPresent(Bool.self, forKey: .skipped) ?? false
         agitation = try c.decodeIfPresent(Agitation.self, forKey: .agitation)
         agitationSkipped = try c.decodeIfPresent(Bool.self, forKey: .agitationSkipped) ?? false
+        startedAt = try c.decodeIfPresent(Int.self, forKey: .startedAt)
+        valves = (try? c.decodeIfPresent([ValveTurn].self, forKey: .valves)) ?? nil
     }
 }

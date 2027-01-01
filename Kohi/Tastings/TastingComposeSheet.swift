@@ -106,6 +106,7 @@ struct TastingComposeSheet: View {
                     .padding(.top, 12)
                     .padding(.bottom, 48)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .closesKeyboardOnTap()
                 }
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)

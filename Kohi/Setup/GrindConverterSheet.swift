@@ -38,6 +38,7 @@ struct GrindConverterSheet: View {
                 .padding(.horizontal, 26)
                 .padding(.top, 16)
                 .padding(.bottom, 44)
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())
@@ -331,6 +332,7 @@ struct CalibrationSheet: View {
                 .padding(.horizontal, 26)
                 .padding(.top, 14)
                 .padding(.bottom, 40)
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())

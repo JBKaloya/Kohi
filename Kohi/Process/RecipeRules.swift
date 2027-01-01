@@ -425,12 +425,13 @@ nonisolated enum RecipeRules {
             grindLabel: brew.grind.display(),
             steps: brew.actualSteps.filter { !$0.skipped }.map { step in
                 RecipeStep(
-                    at: step.at,
+                    at: step.began,
                     action: step.action,
                     targetMass: step.mass ?? step.targetMass,
-                    untilSeconds: step.targetAt,
+                    untilSeconds: step.startedAt == nil ? step.targetAt : step.at,
                     note: step.note,
-                    agitation: step.agitation
+                    agitation: step.agitation,
+                    valves: step.valves
                 )
             },
             source: source,
@@ -438,7 +439,8 @@ nonisolated enum RecipeRules {
             attribution: source == .card ? card.roaster : "",
             notes: brew.notes,
             cardID: card.id,
-            brewID: brew.id
+            brewID: brew.id,
+            grind: brew.grind.isEmpty ? nil : brew.grind
         )
     }
 }

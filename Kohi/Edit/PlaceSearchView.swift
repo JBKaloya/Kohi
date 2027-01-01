@@ -152,12 +152,14 @@ struct PlaceSearchView: View {
 
                     }
                     .padding(.bottom, 24)
+                    .closesKeyboardOnTap()
                 }
                 .scrollIndicators(.hidden)
             }
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("Place")
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDoneButton()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

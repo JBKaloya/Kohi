@@ -42,11 +42,13 @@ struct AskSheet: View {
                 .padding(.horizontal, 26)
                 .padding(.top, 18)
                 .padding(.bottom, 44)
+                .closesKeyboardOnTap()
             }
             .scrollIndicators(.hidden)
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("Ask")
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDoneButton()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }

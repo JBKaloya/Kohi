@@ -174,6 +174,7 @@ nonisolated enum Copy {
     static func removeFilter(_ value: String) -> String { "Remove \(value)" }
     static let newRecipe = "New recipe"
     static let totalBrewTime = "Total brew time"
+    static let previousStep = "Previous"
     static let dictationUnavailable = "Dictation unavailable"
     static let microphoneDenied = "The microphone is off. Settings has the switch."
     static let anotherFieldIsListening = "Another field is listening"

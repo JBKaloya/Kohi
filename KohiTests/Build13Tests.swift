@@ -31,7 +31,7 @@ struct CounterKeyboardTests {
         #expect(source.contains("@State private var editing = false"))
         #expect(source.contains("@FocusState private var focused: Bool"))
         #expect(source.contains(".focused($focused)"))
-        #expect(source.contains(".onAppear { focused = true }"))
+        #expect(source.contains("                    focused = true\n"))
         #expect(!source.contains("@FocusState private var editing"))
     }
 

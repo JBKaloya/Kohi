@@ -136,6 +136,7 @@ struct RootView: View {
             )) {
                 if let reproFlow {
                     BrewFlowHost(session: reproFlow, onDismiss: { self.reproFlow = nil })
+                        .hostsKeyboardBar()
                         .appEnvironment(env)
                 }
             }

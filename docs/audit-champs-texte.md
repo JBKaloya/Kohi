@@ -42,3 +42,28 @@ Par ordre. Les trois premières servent le cas de Timour : comparer deux tasses 
 6. **Le filtre de torréfaction des recettes dépend de la prose.** `RecipeFilterState.matches` cherche le libellé de torréfaction dans le nom et dans `Recipe.notes`. Une torréfaction écrite seulement dans une note d'étape est invisible. Tant qu'il n'y a pas de champ dédié, le garder, et ne pas compter sur les notes d'étape pour filtrer.
 
 À laisser tels quels : la transcription vocale, le commentaire de Narration compare, le commentaire du feedback IA. Ils sont relus par la boucle qui mesure le modèle. Les notes d'équipement, d'eau et de calibration restent la mémoire de la fiche.
+
+## Claviers, champ par champ (lot 8, 1er janvier 2027)
+
+Règle unique, portée par `Design/KeyboardBar.swift` : barre **Previous / Next / Done** au-dessus de chaque clavier, et faire défiler ou toucher la page à côté d'un champ ferme le clavier (`closesKeyboardOnTap()`). Essayé au simulateur sur la création de recette, les étapes et How much? ; les autres écrans sont vérifiés par le code. Exception : sur le chrono, toucher fait avancer l'étape. Les écrans en `StepFlow` l'ont d'office, à condition d'être dans un `NavigationStack` : sans lui SwiftUI n'affiche pas la barre, d'où `hostsKeyboardBar()` sur Brew, l'ajout d'une dégustation et la comparaison de narration ; les autres appellent `keyboardDoneButton()`. Next saute aussi vers les compteurs et les temps fermés. `Lot8KeyboardTests/everyScreenWithAFieldHasTheBar` échoue si un écran à champs oublie la barre.
+
+| Champ | Composant | Écrans | Clavier | Prev / Next / Done | Défiler ferme |
+| --- | --- | --- | --- | --- | --- |
+| Dose, eau, ratio, température, parts, TDS, minéraux, prix, poids | `RollingCounter` | How much?, création et édition de recette, It's done, matériel, eau, fiche café | entier : numérique ; sinon décimal | oui | oui |
+| Temps d'étape, de valve, temps total | `TimeField` | Étapes, It's done | numérique, « 130 » donne 1:30 | oui | oui |
+| Mouture sur la glissière | `GrindRail` | It's done | décimal | oui | oui |
+| Plage de mouture (low, high) | `EquipmentSheet` | Matériel | décimal | oui | oui |
+| Nom, marque, modèle, origine… | `TextRow` (`FormField`) | Setup, matériel, filtre, eau, torréfacteur, fiche café, recette | texte | oui | oui |
+| Recherche du catalogue | `CatalogPicker` | Setup, matériel, kit, moulin d'une recette | texte | oui | oui |
+| Notes du paquet | `TagField` | Fiche café | texte, Return = Done | oui | oui |
+| Recherche d'arômes | `FlavorPicker` | It's done, dégustation | texte | oui | oui |
+| Note perso | `CardEditSheet` | Fiche café | texte, plusieurs lignes | oui | oui |
+| Recherche d'un lieu | `PlaceSearchView` | Lieu | texte | oui | oui |
+| Nom et adresse d'un lieu | `WhereSheet` | Lieu | texte, Return = Next puis Done | oui | oui |
+| Café, torréfacteur, pays, arômes, méthode « Other » | `TastingFields` | Dégustation | texte | oui | oui |
+| Note de dégustation | `TastingNoteField` | Dégustation | texte, plusieurs lignes | oui | oui |
+| Commentaire, transcription | `AfterBrewSheet` | It's done | texte, plusieurs lignes | oui | oui |
+| Commentaire de comparaison | `NarrationCompareSheet` | Après une narration | texte, plusieurs lignes | oui | oui |
+| Notes de matériel et d'eau | `EquipmentSheet`, `WaterSheet` | Setup | texte, plusieurs lignes | oui | oui |
+| Question | `AskSheet` | Ask | texte, Return = Send | oui | oui |
+| « What would have helped? » | `AIFeedbackScale` | Ask, Compare, recette, lecture d'un brew | texte, plusieurs lignes | oui | oui |

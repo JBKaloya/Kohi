@@ -390,7 +390,7 @@ struct RecipeFlowScreenTests {
         let flow = try String(contentsOf: VocabTests.kohiRoot.appending(path: "Design/StepFlow.swift"))
         #expect(flow.contains("if !fieldFocused"))
         #expect(flow.contains("scrollDismissesKeyboard"))
-        #expect(flow.contains("placement: .keyboard"))
+        #expect(flow.contains("KeyboardBar()"))
         #expect(flow.contains("dismissKeyboard"))
         #expect(!flow.contains("scrollDismissesKeyboard(.interactively)"))
     }

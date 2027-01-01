@@ -26,16 +26,16 @@ struct StepEditorTests {
         #expect(next[2].untilSeconds == 90)
     }
 
-    @Test func untilCarriesTheNextStepOnlyWhenTheyTouch() {
+    @Test func untilCarriesEverythingAfterIt() {
         let moved = StepEditing.settingUntil(50, at: 0, in: steps)
         #expect(moved[0].untilSeconds == 50)
         #expect(moved[1].at == 50)
-        #expect(moved[2].at == 75)
+        #expect(moved[2].at == 80)
 
         var gap = steps
         gap[1].at = 60
         let kept = StepEditing.settingUntil(50, at: 0, in: gap)
-        #expect(kept[1].at == 60)
+        #expect(kept[1].at == 65)
     }
 
     @Test func clearingUntilLeavesTheNextStepAlone() {
