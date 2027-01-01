@@ -11,8 +11,10 @@ struct GuidedSession: Identifiable {
     var brew: Brew
 }
 
-/// One block, one step. Tap anywhere is Next. The mass target interpolates
-/// through the pour so you can see where the scale should be now.
+/// One block, one step. The clock moves on at the time the plan gives; a tap
+/// moves on sooner, and Previous takes back a tap that was not meant. The mass
+/// target interpolates through the pour so you can see where the scale should
+/// be now.
 struct GuidedBrewView: View {
     let card: CoffeeCard
     let recipe: Recipe
@@ -33,7 +35,12 @@ struct GuidedBrewView: View {
     @State private var start: Date?
     @State private var cancellable: AnyCancellable?
     @State private var index = 0
-    @State private var autoArmed = false
+    /// A step gone back to. It waits for a tap: its time is already past.
+    @State private var held: Int?
+    /// When the step on screen began.
+    @State private var stepStart = 0
+    @State private var valveTrigger = 0
+    @State private var sound = BrewSound()
     @State private var autoTask: Task<Void, Never>?
     @State private var stepTrigger = 0
     @State private var tickTrigger = 0
@@ -44,6 +51,7 @@ struct GuidedBrewView: View {
     @FocusState private var notesFocused: Bool
 
     private var steps: [RecipeStep] { recipe.steps }
+    private var total: Int? { recipe.totalSeconds }
 
     var body: some View {
         ZStack {
@@ -81,12 +89,21 @@ struct GuidedBrewView: View {
                 } else if isFinished {
                     finishedBlock
                 } else if let countdown {
-                    Text("\(countdown)")
-                        .font(Typography.number)
-                        .foregroundStyle(Palette.ink)
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                        .onTapGesture { skipCountdown() }
+                    VStack(spacing: 14) {
+                        Text("\(countdown)")
+                            .font(Typography.number)
+                            .foregroundStyle(Palette.ink)
+                        // The one thing to check before the water: a valve
+                        // left the wrong way cannot be taken back.
+                        if let start = ValveTimeline.start(of: steps) {
+                            Text(start.label)
+                                .font(Typography.value)
+                                .foregroundStyle(Palette.ink)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { skipCountdown() }
                 } else {
                     currentBlock
                         .contentShape(Rectangle())
@@ -99,10 +116,19 @@ struct GuidedBrewView: View {
                 Spacer()
 
                 if !notesFocused {
-                    Button("Stop") {
-                        stop(finish: true)
+                    HStack(spacing: 40) {
+                        if canGoBack {
+                            Button(Copy.previousStep) { goBack() }
+                                .catalogueLabel()
+                                .foregroundStyle(Palette.inkMuted)
+                                .frame(minHeight: 44)
+                        }
+                        Button("Stop") {
+                            stop(finish: true)
+                        }
+                        .catalogueLabel()
+                        .frame(minHeight: 44)
                     }
-                    .catalogueLabel()
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 36)
                     .transition(.opacity)
@@ -119,6 +145,7 @@ struct GuidedBrewView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             seedPlan()
+            sound.prepare()
             if startsRunning { beginCountdown() }
         }
         .onDisappear {
@@ -127,15 +154,16 @@ struct GuidedBrewView: View {
             cancellable?.cancel()
             running = false
             voiceNote.stop()
+            sound.stop()
             BrewLiveActivity.end()
         }
         .haptic(.stepAdvance, trigger: stepTrigger)
+        .haptic(.stepAdvance, trigger: valveTrigger)
         .haptic(.tick, trigger: tickTrigger)
         .onChange(of: voiceNote.isRecording) { _, _ in
             pushLiveActivity(force: true)
         }
         .onChange(of: Int(elapsed)) { _, value in
-            armAutoAdvanceIfNeeded()
             tickTrigger = value
             pushLiveActivity()
         }
@@ -149,56 +177,46 @@ struct GuidedBrewView: View {
     private var isWait: Bool {
         guard index < steps.count else { return false }
         let action = steps[index].action
-        return action == .wait || action == .steep
+        return action == .wait || action == .steep || action == .drawdown
     }
 
+    /// One direction: it rises while water goes in and holds while none does.
     private var tideFill: Double {
-        let base = GuidedTarget.fill(
+        GuidedTarget.fill(
             steps: steps,
             index: index,
             elapsed: elapsed,
-            total: recipe.seconds,
+            total: total,
             water: recipe.water ?? brew.water
         )
-        guard isWait, running, index < steps.count else { return base }
-        let start = Double(steps[index].at)
-        let end = GuidedTarget.targetTime(for: steps, at: index, total: recipe.seconds)
-        let span = max(end - start, 1)
-        let t = min(max(elapsed - start, 0), span) / span
-        return base * (1 - 0.45 * t)
     }
+
+    private var next: GuidedClock.Next? {
+        GuidedClock.next(steps: steps, index: index, elapsed: elapsed, total: total)
+    }
+
+    /// The step is over and the next one is not due: a wait nobody wrote.
+    private var isBetween: Bool {
+        held != index && GuidedClock.isBetween(after: index, in: steps, elapsed: elapsed, total: total)
+    }
+
+    private var valve: ValveState? { ValveTimeline.state(of: steps, at: elapsed) }
 
     @ViewBuilder
     private var currentBlock: some View {
         let step = steps[index]
         VStack(alignment: .leading, spacing: 10) {
-            Text(step.action.label)
+            Text(isBetween ? StepAction.wait.label : StepNaming.titles(for: steps)[index])
                 .catalogueLabel()
 
-            if isWait {
-                Text("Wait")
+            if isWait || isBetween {
+                Text(isBetween ? StepAction.wait.imperative : step.action.imperative)
                     .font(Typography.number)
                     .foregroundStyle(Palette.ink)
-                if let next = nextLine {
-                    Text(next)
-                        .font(Typography.value)
-                        .foregroundStyle(Palette.ink)
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(2)
-                }
-            } else if let target = step.targetMass, step.action == .pour || step.action == .bloom {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("to")
-                    rollingMass(target, size: 34)
-                    Text("g")
-                }
-                .font(Typography.number)
-                .foregroundStyle(Palette.ink)
-
-                Text("now \(GrindRange.number(nowMass(for: step))) g")
-                    .font(Typography.value)
-                    .foregroundStyle(Palette.inkMuted)
-                    .monospacedDigit()
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+            } else if step.targetMass != nil, step.action == .pour || step.action == .bloom {
+                pourTarget(for: step)
                 if let agitation = step.agitation, agitation != .none {
                     Text("Agitation · \(agitation.label)")
                         .font(Typography.tag)
@@ -212,20 +230,73 @@ struct GuidedBrewView: View {
                     .lineLimit(2)
             }
 
-            if let with = accessoryLine(for: step) {
+            if !isBetween, let note = noteLine(for: step) {
+                Text(note)
+                    .font(Typography.value)
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.8)
+            }
+            if !isBetween, let with = accessoryLine(for: step) {
                 Text(with)
                     .font(Typography.tag)
                     .foregroundStyle(Palette.inkMuted)
             }
-            if let next = nextLine, !isWait {
-                Text(next)
+            if let valve {
+                Label(valve.label, systemImage: valve == .open ? "lock.open" : "lock")
                     .font(Typography.value)
                     .foregroundStyle(Palette.ink)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
+                    .contentTransition(.opacity)
+                    .animation(Motion.quick, value: valve)
+            }
+            if let next {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(GuidedClock.line(next, steps: steps))
+                        .font(Typography.value)
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                    // The place is kept, so the line does not move at 5.
+                    let left = held == index ? nil : GuidedClock.countdown(to: next, elapsed: elapsed)
+                    Text("\(left ?? 0)")
+                        .font(Typography.number)
+                        .foregroundStyle(Palette.ink)
+                        .monospacedDigit()
+                        .opacity(left == nil ? 0 : 1)
+                        .accessibilityHidden(left == nil)
+                }
+                .padding(.top, 6)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 26)
+    }
+
+    /// What this pour adds first, then what the scale reads.
+    @ViewBuilder
+    private func pourTarget(for step: RecipeStep) -> some View {
+        let start = GuidedTarget.startMass(for: steps, at: index)
+        let target = step.targetMass ?? start
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("+")
+            rollingMass(max(target - start, 0), size: 34)
+            Text("g")
+        }
+        .font(Typography.number)
+        .foregroundStyle(Palette.ink)
+        Text("\(Int(nowMass(for: step).rounded())) g now · to \(GrindRange.number(target)) g on the scale")
+            .font(Typography.value)
+            .foregroundStyle(Palette.inkMuted)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    /// What was written on the step. A step of your own already leads with it.
+    private func noteLine(for step: RecipeStep) -> String? {
+        let note = step.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !note.isEmpty, step.action != .custom, note != step.action.label else { return nil }
+        return note
     }
 
     private var liveBlock: some View {
@@ -270,13 +341,6 @@ struct GuidedBrewView: View {
         !steps.isEmpty && index >= steps.count
     }
 
-    private var nextLine: String? {
-        guard index + 1 < steps.count else { return nil }
-        let next = steps[index + 1]
-        if isWait { return "next pour at \(next.timeLabel)" }
-        return "next: \(next.instruction.lowercased())"
-    }
-
     private func accessoryLine(for step: RecipeStep) -> String? {
         let names = step.accessoryIDs.compactMap { id in
             equipment.first { $0.id == id }?.displayName
@@ -285,17 +349,17 @@ struct GuidedBrewView: View {
         return "with " + names.joined(separator: " · ")
     }
 
-    private func nowMass(for step: RecipeStep) -> Double {
+    private func nowMass(for step: RecipeStep, at time: Double? = nil) -> Double {
         let startMass = GuidedTarget.startMass(for: steps, at: index)
         let target = step.targetMass ?? startMass
         let startTime = Double(step.at)
-        let endTime = GuidedTarget.targetTime(for: steps, at: index, total: recipe.seconds)
+        let endTime = GuidedTarget.targetTime(for: steps, at: index, total: total)
         return GuidedTarget.massNow(
             startMass: startMass,
             targetMass: target,
             startTime: startTime,
             targetTime: endTime,
-            at: elapsed
+            at: time ?? elapsed
         )
     }
 
@@ -341,56 +405,88 @@ struct GuidedBrewView: View {
             .autoconnect()
             .sink { now in
                 guard let start else { return }
-                elapsed = now.timeIntervalSince(start)
+                tick(to: now.timeIntervalSince(start))
             }
         if isLive, voiceNote.state == .idle, !voiceNote.hasFile {
             Task { await voiceNote.start(brewID: brew.id) }
         }
     }
 
-    private func advance() {
-        guard !isFinished, index < steps.count else { return }
-        recordCurrent(skipped: false)
-        stepTrigger += 1
-        withAnimation(Motion.quick) { index += 1 }
-        autoArmed = false
-        if isFinished {
-            brew.seconds = Int(elapsed)
+    /// The clock moved. What the plan has gone past is recorded at the time
+    /// the plan gave it, not at the tick that noticed.
+    private func tick(to now: TimeInterval) {
+        let before = elapsed
+        elapsed = now
+        guard !isLive, !isFinished, !steps.isEmpty else { return }
+        for turn in ValveTimeline.turns(in: steps) where before < Double(turn.at) && now >= Double(turn.at) {
+            valveTrigger += 1
         }
+        if let cue = GuidedClock.cue(from: before, to: now, changes: GuidedClock.changes(steps: steps, total: total)) {
+            sound.play(cue, recording: voiceNote.isRecording)
+        }
+        let passed = GuidedClock.passages(from: index, elapsed: now, steps: steps, total: total, held: held)
+        for passage in passed {
+            let end = max(passage.at, stepStart)
+            moveOn(at: end, next: max(passage.next, end))
+        }
+    }
+
+    /// A tap: this step is done now.
+    private func advance() {
+        guard running, !isFinished, index < steps.count else { return }
+        moveOn(at: endNow, next: Int(elapsed))
+    }
+
+    /// When the step on screen ended: now, or at its own time once over.
+    private var endNow: Int {
+        isBetween ? max(Int(GuidedClock.end(of: index, in: steps, total: total)), stepStart) : Int(elapsed)
+    }
+
+    private func moveOn(at time: Int, next: Int) {
+        recordCurrent(at: time)
+        stepTrigger += 1
+        stepStart = next
+        held = nil
+        withAnimation(Motion.quick) { index += 1 }
+        if isFinished { brew.seconds = time }
         pushLiveActivity(force: true)
     }
 
-    private func armAutoAdvanceIfNeeded() {
-        guard !steps.isEmpty, index < steps.count, !autoArmed else { return }
-        let end = GuidedTarget.targetTime(for: steps, at: index, total: recipe.seconds)
-        guard elapsed >= end else { return }
-        autoArmed = true
-        autoTask?.cancel()
-        autoTask = Task {
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, autoArmed, running else { return }
-            advance()
-        }
+    private var canGoBack: Bool {
+        !isLive && running && index > 0 && !isFinished
     }
 
-    private func recordCurrent(skipped: Bool = false) {
+    /// Back to the step before, as if it had not been left.
+    private func goBack() {
+        guard canGoBack else { return }
+        let last = brew.steps.popLast()
+        stepStart = last?.began ?? steps[index - 1].at
+        stepTrigger += 1
+        withAnimation(Motion.quick) { index -= 1 }
+        held = elapsed >= GuidedClock.handover(after: index, in: steps, total: total) ? index : nil
+        pushLiveActivity(force: true)
+    }
+
+    private func recordCurrent(at time: Int, skipped: Bool = false) {
         guard index < steps.count else { return }
         let planned = steps[index]
         brew.steps.append(BrewStep(
             index: index,
             action: planned.action,
-            at: Int(elapsed),
-            mass: skipped ? nil : recordedMass(for: planned),
-            targetAt: planned.untilSeconds ?? planned.at,
+            at: time,
+            mass: skipped ? nil : recordedMass(for: planned, at: time),
+            targetAt: Int(GuidedTarget.targetTime(for: steps, at: index, total: total)),
             targetMass: planned.targetMass,
             note: planned.note,
             skipped: skipped,
-            agitation: planned.agitation
+            agitation: planned.agitation,
+            startedAt: stepStart,
+            valves: planned.valves
         ))
     }
 
-    private func recordedMass(for planned: RecipeStep) -> Double? {
-        planned.targetMass.map { _ in nowMass(for: planned) }
+    private func recordedMass(for planned: RecipeStep, at time: Int) -> Double? {
+        planned.targetMass.map { _ in nowMass(for: planned, at: Double(time)) }
     }
 
     private func pushLiveActivity(force: Bool = false) {
@@ -412,9 +508,11 @@ struct GuidedBrewView: View {
         autoTask?.cancel()
         cancellable?.cancel()
         running = false
-        brew.seconds = Int(elapsed)
+        // Left to the end, the brew lasted what the plan says, not the
+        // second it stayed on screen after.
+        if steps.isEmpty || index < steps.count { brew.seconds = Int(elapsed) }
         if index < steps.count {
-            recordCurrent(skipped: false)
+            recordCurrent(at: endNow)
         }
         brew.actualSource = brew.actualSource == .none ? .timer : brew.actualSource
         if !isLive { brew.recipeName = brew.recipeName ?? recipe.name }
@@ -440,7 +538,8 @@ struct GuidedBrewView: View {
                 targetAt: step.untilSeconds ?? step.at,
                 targetMass: step.targetMass,
                 note: step.note,
-                agitation: step.agitation
+                agitation: step.agitation,
+                valves: step.valves
             )
         }
         if brew.recipeName == nil, !isLive { brew.recipeName = recipe.name }

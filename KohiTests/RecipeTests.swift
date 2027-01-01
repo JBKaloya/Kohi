@@ -278,7 +278,7 @@ struct RecipeTests {
         // property here travels with it.
         let mapped: Set<String> = [
             "id", "at", "action", "targetMass", "untilSeconds", "note",
-            "agitation", "derived", "accessoryIDs", "cue",
+            "agitation", "derived", "accessoryIDs", "cue", "valves",
         ]
         let actual = Set(Mirror(reflecting: step).children.compactMap(\.label))
         #expect(actual.subtracting(mapped).isEmpty, "unmapped RecipeStep properties")

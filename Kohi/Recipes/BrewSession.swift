@@ -541,7 +541,8 @@ final class BrewSession: Identifiable {
                 targetAt: step.untilSeconds ?? step.at,
                 targetMass: step.targetMass,
                 note: step.note,
-                agitation: step.agitation
+                agitation: step.agitation,
+                valves: step.valves
             )
         }
         if brew.recipeName == nil || brew.recipeName?.isEmpty == true {

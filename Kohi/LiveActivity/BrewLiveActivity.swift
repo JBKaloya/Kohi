@@ -92,7 +92,7 @@ enum BrewLiveActivity {
             steps: steps,
             index: index,
             elapsed: elapsed,
-            total: recipe.seconds
+            total: recipe.totalSeconds
         )
         let target: Double?
         if index < steps.count {
@@ -106,7 +106,10 @@ enum BrewLiveActivity {
         } else if index >= steps.count {
             label = "Done"
         } else {
-            label = steps[index].instruction
+            let between = GuidedClock.isBetween(after: index, in: steps, elapsed: elapsed, total: recipe.totalSeconds)
+            label = [between ? StepAction.wait.imperative : steps[index].instruction, ValveTimeline.state(of: steps, at: elapsed)?.label]
+                .compactMap { $0 }
+                .joined(separator: " · ")
         }
         return BrewActivityAttributes.ContentState(
             stepLabel: label,

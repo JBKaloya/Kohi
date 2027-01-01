@@ -73,8 +73,8 @@ nonisolated enum StepAction: String, Codable, CaseIterable, Identifiable, Sendab
     var hasUntil: Bool {
         switch self {
         case .bloom, .pour, .preInfusion, .shot, .steep, .wait,
-             .rinse, .fill: true
-        case .stir, .press, .swirl, .drawdown, .release, .custom: false
+             .rinse, .fill, .drawdown: true
+        case .stir, .press, .swirl, .release, .custom: false
         }
     }
 
@@ -103,6 +103,10 @@ nonisolated struct RecipeStep: Identifiable, Codable, Hashable, Sendable {
     var accessoryIDs: [UUID]
     /// Optional sensory mark. Nil means the step is timed.
     var cue: StepCue?
+    /// Moments inside the step when the valve of a Switch or a Clever turns.
+    /// Optional, and a field rather than an action: an older build reads the
+    /// recipe without it, where an unknown action would lose it whole.
+    var valves: [ValveTurn]?
 
     init(
         id: UUID = UUID(),
@@ -114,7 +118,8 @@ nonisolated struct RecipeStep: Identifiable, Codable, Hashable, Sendable {
         agitation: Agitation? = nil,
         derived: Bool = false,
         accessoryIDs: [UUID] = [],
-        cue: StepCue? = nil
+        cue: StepCue? = nil,
+        valves: [ValveTurn]? = nil
     ) {
         self.id = id
         self.at = at
@@ -126,6 +131,7 @@ nonisolated struct RecipeStep: Identifiable, Codable, Hashable, Sendable {
         self.derived = derived
         self.accessoryIDs = accessoryIDs
         self.cue = cue
+        self.valves = valves
     }
 
     var timeLabel: String {
@@ -429,7 +435,8 @@ nonisolated struct Recipe: Identifiable, Codable, Hashable, Sendable {
                     targetAt: step.untilSeconds ?? step.at,
                     targetMass: step.targetMass,
                     note: step.note,
-                    agitation: step.agitation
+                    agitation: step.agitation,
+                    valves: step.valves
                 )
             },
             recipeName: source.name
@@ -564,6 +571,7 @@ nonisolated extension RecipeStep {
         derived = try c.decodeIfPresent(Bool.self, forKey: .derived) ?? false
         accessoryIDs = try c.decodeIfPresent([UUID].self, forKey: .accessoryIDs) ?? []
         cue = try c.decodeIfPresent(StepCue.self, forKey: .cue)
+        valves = (try? c.decodeIfPresent([ValveTurn].self, forKey: .valves)) ?? nil
     }
 }
 

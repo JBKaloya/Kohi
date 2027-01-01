@@ -77,6 +77,129 @@ struct Lot8TimeTests {
     }
 }
 
+struct Lot8ClockTests {
+    /// Seen in the simulator: Pour 2, written at 0:30, came on at 0:20.
+    @Test func aGapBetweenTwoStepsIsWaitedFor() throws {
+        let steps = [
+            RecipeStep(at: 0, action: .pour, targetMass: 50, untilSeconds: 20),
+            RecipeStep(at: 30, action: .pour, targetMass: 100, untilSeconds: 50),
+        ]
+        #expect(GuidedClock.passages(from: 0, elapsed: 25, steps: steps, total: 50).isEmpty)
+        #expect(GuidedClock.isBetween(after: 0, in: steps, elapsed: 25, total: 50))
+        #expect(!GuidedClock.isBetween(after: 0, in: steps, elapsed: 19, total: 50))
+        #expect(!GuidedClock.isBetween(after: 1, in: steps, elapsed: 50, total: 50))
+        #expect(GuidedClock.passages(from: 0, elapsed: 30, steps: steps, total: 50) == [.init(index: 0, at: 20, next: 30)])
+        let next = try #require(GuidedClock.next(steps: steps, index: 0, elapsed: 5, total: 50))
+        #expect(GuidedClock.line(next, steps: steps) == "Next: Pour 2 · 50 g at 0:30")
+        #expect(GuidedClock.changes(steps: steps, total: 50) == [20, 30, 50])
+    }
+
+    private let changes = GuidedClock.changes(steps: Lot8.steps, total: 120)
+
+    @Test func theValveIsAChangeOfItsOwn() {
+        #expect(changes.contains(30))
+        #expect(changes.contains(45))
+        #expect(changes.contains(120))
+    }
+
+    @Test func soundComesThreeSecondsBeforeAndAtTheChange() {
+        #expect(GuidedClock.cue(from: 26.9, to: 27.05, changes: changes) == .soon)
+        #expect(GuidedClock.cue(from: 29.95, to: 30.05, changes: changes) == .change)
+        #expect(GuidedClock.cue(from: 31, to: 31.1, changes: changes) == nil)
+    }
+
+    @Test func theNextLineSaysWhatAndWhen() throws {
+        let valve = try #require(GuidedClock.next(steps: Lot8.steps, index: 1, elapsed: 12, total: 120))
+        #expect(GuidedClock.line(valve, steps: Lot8.steps) == "Next: Open valve at 0:30")
+        let pour = try #require(GuidedClock.next(steps: Lot8.steps, index: 1, elapsed: 31, total: 120))
+        #expect(GuidedClock.line(pour, steps: Lot8.steps).contains("Pour 1 · 80 g at 0:45"))
+        #expect(GuidedClock.countdown(to: pour, elapsed: 41) == 4)
+        #expect(GuidedClock.countdown(to: pour, elapsed: 35) == nil)
+    }
+}
+
+struct Lot8ValveTests {
+    /// Seen in the simulator on 1 January: two touches on + lost the valve
+    /// and made a bloom and two pours out of three.
+    @Test func morePoursKeepTheValveAndAddNoBloom() {
+        let one = DefaultSequence.make(family: .handBrew, brewerType: .immersionSwitch, dose: 15, water: 150, targetTime: 180)
+        var steps = one
+        for count in [2, 3] {
+            steps = PourSplit.restructuring(steps, dose: 15, water: 150, count: count, countsBloom: true, targetTime: 180)
+            #expect(steps.filter { $0.action == .pour }.count == count)
+        }
+        #expect(!steps.contains { $0.action == .bloom })
+        #expect(steps.filter { $0.action == .pour }.map(\.targetMass) == [50, 100, 150])
+        #expect(ValveTimeline.start(of: steps) == .closed)
+        #expect(ValveTimeline.turns(in: steps).map(\.at) == [120])
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { ($0.untilSeconds ?? $0.at) <= $1.at })
+    }
+
+    @Test func manyPoursPushTheOpeningAfterTheLast() {
+        let one = DefaultSequence.make(family: .handBrew, brewerType: .immersionSwitch, dose: 15, water: 300, targetTime: 180)
+        let six = PourSplit.restructuring(one, dose: 15, water: 300, count: 6, countsBloom: true, targetTime: 180)
+        #expect(six.filter { $0.action == .pour }.count == 6)
+        #expect(ValveTimeline.turns(in: six).map(\.at) == [170])
+        #expect(six.last?.action == .drawdown)
+    }
+
+    @Test func aPourTakenAwayLeavesItsValve() {
+        let steps = [
+            RecipeStep(at: 0, action: .pour, targetMass: 50, untilSeconds: 20, valves: [ValveTurn(.closed, after: 0)]),
+            RecipeStep(at: 30, action: .pour, targetMass: 100, untilSeconds: 50),
+            RecipeStep(at: 60, action: .pour, targetMass: 150, untilSeconds: 80, valves: [ValveTurn(.open, after: 5)]),
+        ]
+        let two = PourSplit.restructuring(steps, dose: 15, water: 150, count: 2, countsBloom: true, targetTime: 120)
+        #expect(two.count == 2)
+        #expect(ValveTimeline.turns(in: two).map(\.at) == [65])
+    }
+
+    @Test func theStateFollowsTheTurns() {
+        #expect(ValveTimeline.start(of: Lot8.steps) == .closed)
+        #expect(ValveTimeline.state(of: Lot8.steps, at: 29) == .closed)
+        #expect(ValveTimeline.state(of: Lot8.steps, at: 30) == .open)
+    }
+
+    @Test func aTypedMomentMovesTheTurnToItsStep() {
+        let turn = ValveTurn(.open, after: 20)
+        let next = ValveTimeline.moving(turn, of: 1, to: 50, in: Lot8.steps)
+        #expect(next[1].valves == nil)
+        #expect(next[2].valves == [ValveTurn(.open, after: 5)])
+    }
+
+    @Test func aRemovedTurnLeavesNothingBehind() {
+        let next = ValveTimeline.replacing(ValveTurn(.open, after: 20), with: nil, at: 1, in: Lot8.steps)
+        #expect(next[1].valves == nil)
+        #expect(ValveTimeline.state(of: next, at: 100) == .closed)
+    }
+
+    @Test func aSwitchStartsClosedAndOpensToDrain() {
+        let recipe = DefaultSequence.filling(
+            Recipe(name: "S", method: .filter, dose: 15, water: 250), type: .immersionSwitch
+        )
+        #expect(ValveTimeline.start(of: recipe.steps) == .closed)
+        let last = recipe.steps.last
+        #expect(last?.action == .drawdown)
+        #expect(ValveTimeline.state(of: recipe.steps, at: Double(last?.at ?? 0)) == .open)
+    }
+}
+
+struct Lot8NamingTests {
+    @Test func theBloomIsNotAPour() {
+        #expect(StepNaming.titles(for: Lot8.steps) == ["Bloom", "Wait", "Pour 1", "Wait", "Pour 2", "Drawdown"])
+        #expect(StepNaming.pourNumber(at: 0, in: Lot8.steps) == nil)
+        #expect(StepNaming.pourNumber(at: 2, in: Lot8.steps) == 1)
+        #expect(StepNaming.pourNumber(at: 1, in: Lot8.steps) == nil)
+    }
+
+    @Test func theSummaryNamesTheValve() {
+        let recipe = Recipe(name: "R", method: .v60, dose: 15, water: 150, steps: Lot8.steps)
+        #expect(StepsSummary.headline(recipe).hasPrefix("6 steps"))
+        #expect(StepsSummary.lines(recipe).contains { $0.time == "0:30" && $0.title == "Valve open" })
+        #expect(StepsSummary.lines(recipe).contains { $0.title == "Pour 1" && $0.grams == "80 g" })
+    }
+}
+
 struct Lot8GrindTests {
     @Test(arguments: [("zp6 5", 5.0), ("ZP6 : 5 clicks", 5), ("C40 22", 22), ("5", 5)])
     func theNumberIsTheSettingNotTheGrinder(_ text: String, _ value: Double) {

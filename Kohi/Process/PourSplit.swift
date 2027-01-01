@@ -27,7 +27,7 @@ nonisolated enum PourSplit {
         var percents: [Int] { PourSplit.percents(of: services.map(\.share)) }
     }
 
-    static let serviceRange = 2...5
+    static let serviceRange = 2...6
     static let countsBloomKey = "kohi.recipes.splitCountsBloom"
 
     /// Steps that put water on the coffee. A rinse wets the paper, not the bed.
@@ -171,6 +171,19 @@ nonisolated enum PourSplit {
         return next
     }
 
+    /// The same for any service. The last one has no rest after it, so the
+    /// one before gives or takes.
+    static func settingAny(share: Double, at index: Int, in shares: [Double]) -> [Double] {
+        guard shares.count >= 2, index == shares.count - 1 else {
+            return setting(share: share, at: index, in: shares)
+        }
+        var next = shares
+        let others = next.dropLast(2).reduce(0, +)
+        next[index] = min(max(share, 0), max(1 - others, 0))
+        next[index - 1] = max(1 - others - next[index], 0)
+        return next
+    }
+
     // MARK: - A new sequence
 
     /// A fresh pour-over sequence for `count` services. A bloom at twice the
@@ -202,8 +215,16 @@ nonisolated enum PourSplit {
             reached = isLast ? water : reached + RecipeScaling.roundHalf(rest / Double(pours))
             steps.append(RecipeStep(at: start, action: .pour, targetMass: reached, untilSeconds: end, derived: true))
         }
-        steps.append(RecipeStep(at: total, action: .wait, note: "Drawdown", derived: true))
+        let poured = steps.last?.untilSeconds ?? lastEnd
+        steps.append(RecipeStep(at: poured, action: .drawdown, untilSeconds: max(total, poured + 15), derived: true))
         return steps
+    }
+
+    /// Whether a change of the number of pours leaves a bloom at the head. One
+    /// is added to a plain percolation; a sequence that turns a valve steeps
+    /// from its first pour, and is given none it did not have.
+    static func opensWithBloom(_ steps: [RecipeStep]) -> Bool {
+        steps.contains { $0.action == .bloom } || ValveTimeline.start(of: steps) == nil
     }
 
     /// The number of services changed on a sequence already written. Only
@@ -226,6 +247,10 @@ nonisolated enum PourSplit {
         guard existingBloom != nil || !pours.isEmpty else {
             let fresh = self.steps(dose: dose, water: water, count: count, countsBloom: countsBloom, targetTime: targetTime)
             return others.isEmpty ? fresh : inTimeOrder(others + fresh.filter { carriesWater($0.action) })
+        }
+
+        guard opensWithBloom(steps) else {
+            return steeping(pours: pours, others: others, water: water, count: count)
         }
 
         let dose = dose ?? RecipeCreation.blankDose
@@ -257,6 +282,48 @@ nonisolated enum PourSplit {
             reached = isLast ? water : reached + RecipeScaling.roundHalf(rest / Double(kept.count))
             kept[index].targetMass = reached
         }
-        return inTimeOrder([bloom] + kept + others)
+        return returning(turnsOf: pours.dropFirst(wanted), to: inTimeOrder([bloom] + kept + others))
+    }
+
+    /// The same without a bloom, for a valve: the steep and the drawdown Kohi
+    /// wrote wait for the last pour, and take their turn of the valve along.
+    private static func steeping(pours: [RecipeStep], others: [RecipeStep], water: Double, count: Int) -> [RecipeStep] {
+        var kept = Array(pours.prefix(count))
+        var lastEnd = kept.last.map { $0.untilSeconds ?? $0.at } ?? 0
+        while kept.count < count {
+            let start = lastEnd + 10
+            kept.append(RecipeStep(at: start, action: .pour, untilSeconds: start + 20, derived: true))
+            lastEnd = start + 20
+        }
+        var reached = 0.0
+        for index in kept.indices {
+            reached = index == kept.count - 1 ? water : reached + RecipeScaling.roundHalf(water / Double(kept.count))
+            kept[index].targetMass = reached
+        }
+        let after = others.compactMap { step -> RecipeStep? in
+            guard step.derived, step.at < lastEnd, step.action == .steep || step.action == .drawdown else { return step }
+            var next = step
+            next.at = lastEnd
+            if let until = step.untilSeconds, until <= lastEnd {
+                if step.action == .steep, step.valves == nil { return nil }
+                next.untilSeconds = lastEnd + 15
+            }
+            return next
+        }
+        return returning(turnsOf: pours.dropFirst(count), to: inTimeOrder(kept + after))
+    }
+
+    /// A pour taken away leaves its turns of the valve at the same time, on
+    /// the step that is on by then.
+    private static func returning(turnsOf dropped: ArraySlice<RecipeStep>, to steps: [RecipeStep]) -> [RecipeStep] {
+        var next = steps
+        for event in ValveTimeline.events(in: Array(dropped)) {
+            guard let target = next.lastIndex(where: { $0.at <= event.at }) ?? next.indices.first else { continue }
+            let turn = ValveTurn(event.state, after: event.at - next[target].at)
+            var turns = next[target].valves ?? []
+            if !turns.contains(turn) { turns.append(turn) }
+            next[target].valves = turns.sorted { $0.after < $1.after }
+        }
+        return next
     }
 }

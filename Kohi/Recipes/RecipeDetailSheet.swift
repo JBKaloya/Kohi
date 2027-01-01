@@ -410,6 +410,8 @@ struct RecipeDetailSheet: View {
                 .catalogueLabel()
 
             VStack(spacing: 0) {
+                let names = StepNaming.titles(for: shown.steps)
+                let poured = StepEditing.added(shown.steps)
                 ForEach(Array(shown.steps.enumerated()), id: \.element.id) { index, step in
                     if index > 0 {
                         Rectangle().fill(Palette.hairline).frame(height: 1)
@@ -421,9 +423,19 @@ struct RecipeDetailSheet: View {
                             .frame(width: 44, alignment: .leading)
 
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(step.instruction)
+                            Text(StepsSummary.title(names[index], grams: poured[index]))
                                 .font(Typography.value)
                                 .foregroundStyle(Palette.ink)
+                            if let mass = step.targetMass, shown.method != .espresso {
+                                Text("\(GrindRange.number(mass)) g on the scale")
+                                    .font(Typography.tag)
+                                    .foregroundStyle(Palette.inkMuted)
+                            }
+                            ForEach(step.valves ?? []) { turn in
+                                Text("\(turn.state.label) · \(TimeText.string(step.at + turn.after))")
+                                    .font(Typography.tag)
+                                    .foregroundStyle(Palette.ink)
+                            }
                             if !step.note.isEmpty {
                                 Text(step.note)
                                     .font(Typography.tag)
@@ -461,7 +473,8 @@ struct RecipeDetailSheet: View {
                 targetAt: step.untilSeconds ?? step.at,
                 targetMass: step.targetMass,
                 note: step.note,
-                agitation: step.agitation
+                agitation: step.agitation,
+                valves: step.valves
             )
         }
     }

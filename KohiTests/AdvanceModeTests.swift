@@ -63,7 +63,7 @@ struct AdvanceModeTests {
         let timer = try source("Recipes/GuidedBrewView.swift")
         #expect(!timer.contains(".cues"))
         #expect(!timer.contains("advanceMode"))
-        #expect(timer.contains("armAutoAdvanceIfNeeded()"))
+        #expect(timer.contains("GuidedClock.passages("))
         #expect(timer.contains(".onTapGesture { advance() }"))
         #expect(!timer.contains("skipRinse"))
     }
