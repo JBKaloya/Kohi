@@ -18,7 +18,7 @@ Trouvé et corrigé pendant ce passage :
 - la barre Previous / Next / Done n'apparaissait pas sur How much?, It's done et l'ajout d'une dégustation ; elle manquait aussi sur la page d'une recette, la fiche filtre et la fiche torréfacteur.
 
 **Reste à faire ou à vérifier** :
-- migrations `0040` et `0041` appliquées le 1er janvier 2027. `0039_tasting_series` (6 décembre, hors lot 8) ne l'est toujours pas : à appliquer avec `supabase db push --include-all`, puisque les deux suivantes sont déjà passées ;
+- migrations `0039`, `0040` et `0041` appliquées le 1er janvier 2027 : la base est à jour ;
 - sur iPhone : son écran verrouillé et avec de la musique, Live Activity, barre du clavier touchée très vite après un chiffre, une vraie infusion ;
 - les 14 drippers ajoutés n'ont pas de source : à relire ;
 - B3 « y revient après synchronisation » : non vérifié ; `0040`, dont il dépendait, est appliquée.
