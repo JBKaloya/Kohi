@@ -173,6 +173,10 @@ nonisolated enum Copy {
 
     static func removeFilter(_ value: String) -> String { "Remove \(value)" }
     static let newRecipe = "New recipe"
+    static let newRecipeDetail = "Your last dripper, dose and ratio"
+    static let noRecipesForThisCoffee = "No recipe for this coffee yet."
+    static let recipesTab = "Recipes"
+    static let adjustSteps = "Adjust steps"
     static let totalBrewTime = "Total brew time"
     static let previousStep = "Previous"
     static let dictationUnavailable = "Dictation unavailable"
@@ -194,7 +198,7 @@ nonisolated enum Copy {
     static let edit = "Edit"
     /// Someone else's recipe, copied into Mine first.
     static let editACopy = "Edit a copy"
-    static let brewOnce = "Brew once"
+    static let brewOnce = "Brew"
     static let delete = "Delete"
 
     static func deleteCoffees(_ count: Int) -> String {

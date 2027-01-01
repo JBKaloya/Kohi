@@ -45,7 +45,7 @@ extension ReferenceBase.Grinder: CatalogItem {
 
 extension ReferenceBase.Brewer: CatalogItem {
     var catalogID: String { id }
-    var subfamily: String { dripperFamily.brewerType.subfamily }
+    var subfamily: String { dripperFamily.group }
     var searchTerms: String { "\(brand) \(model) \(displayName) \(family)" }
 }
 

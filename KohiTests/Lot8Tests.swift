@@ -133,6 +133,67 @@ struct Lot8MethodTests {
     }
 }
 
+struct Lot8RoundTripTests {
+    @Test func anOldRecipeStillReads() throws {
+        let recipe = Recipe(name: "Old", method: .v60, dose: 15, water: 150, steps: [RecipeStep(at: 0, action: .pour, targetMass: 150, untilSeconds: 30)])
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(recipe)) as? [String: Any])
+        object["brewerType"] = nil
+        object["grind"] = nil
+        let read = try JSONDecoder().decode(Recipe.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(read.brewerType == nil)
+        #expect(read.grind == nil)
+        #expect(read.brewerKind == .v60)
+        #expect(read.steps.first?.valves == nil)
+    }
+
+    @Test func theCallsRecipeReadsBackAsWritten() {
+        let recipe = Recipe(name: "Call", method: .v60, dose: 15, water: 150, seconds: 120, steps: Lot8.steps, brewerType: .v60)
+        var brew = Brew(method: .v60, dose: 15, water: 150)
+        brew.recipeSnapshot = recipe.brewLink().snapshot
+        // What the timer records when each step passes at its time.
+        brew.actualSteps = Lot8.steps.enumerated().map { index, step in
+            BrewStep(
+                index: index, action: step.action, at: step.untilSeconds ?? step.at,
+                targetAt: step.at, targetMass: step.targetMass, startedAt: step.at, valves: step.valves
+            )
+        }
+        let read = BrewStepsDraft.steps(for: brew)
+        #expect(read.map(\.at) == Lot8.steps.map(\.at))
+        #expect(read.map(\.untilSeconds) == Lot8.steps.map(\.untilSeconds))
+        #expect(read.map(\.targetMass) == Lot8.steps.map(\.targetMass))
+        #expect(read.map(\.valves) == Lot8.steps.map(\.valves))
+    }
+
+    @Test func dropsTravelWithTheWater() {
+        var water = WaterProfile(name: "Timour", source: .recipe, tds: 90)
+        water.setDrops(3, of: .magnesium)
+        water.setDrops(1, of: .calcium)
+        water.setDrops(2, of: .potassium)
+        let row = WaterProfileRow(profile: water, userID: UUID())
+        #expect(row.toWaterProfile().drops == water.drops)
+        #expect(water.dropsLine == "3 magnesium, 1 calcium, 2 potassium drops")
+        water.setDrops(nil, of: .calcium)
+        #expect(water.drops(of: .calcium) == nil)
+    }
+}
+
+struct Lot8CoffeeRecipesTests {
+    @Test func theTabListsThoseMadeForItAndThoseBrewedWithIt() {
+        var card = CoffeeCard(name: "Chelbesa")
+        let own = Recipe(name: "Own", method: .v60, dose: 15, water: 250, cardID: card.id, createdAt: Date(timeIntervalSince1970: 100))
+        let used = Recipe(name: "Used", method: .v60, dose: 15, water: 250, createdAt: Date(timeIntervalSince1970: 50))
+        let other = Recipe(name: "Other", method: .v60, dose: 15, water: 250)
+        var brew = Brew(date: Date(timeIntervalSince1970: 200), method: .v60, dose: 15, water: 250)
+        brew.recipeID = used.id
+        brew.ratingHalves = 9
+        card.brews = [brew]
+        let rows = CoffeeRecipeList.rows(for: card, recipes: [own, other, used])
+        #expect(rows.map(\.recipe.name) == ["Used", "Own"])
+        #expect(rows.first?.ratingLabel == "★ 4.5")
+        #expect(rows.last?.ratingLabel == nil)
+    }
+}
+
 struct Lot8KeyboardTests {
     /// Seen in the simulator: How much? declared the bar and showed none.
     /// A flow with its own header is hosted wherever it is presented.

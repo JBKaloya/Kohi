@@ -82,7 +82,7 @@ enum BrewPrefill {
         fillGrind(&brew, card: card, recipe: recipe, setup: setup)
         fillTemperature(&brew, card: card)
         fillAgitation(&brew, card: card)
-        fillFilter(&brew, setup: setup)
+        fillFilter(&brew, setup: setup, replacing: replaceKit)
         fillSteps(&brew, card: card, recipe: recipe)
         if brew.waterProfileID == nil {
             brew.waterProfileID = setup.defaultWaterProfile?.id
@@ -206,6 +206,13 @@ enum BrewPrefill {
         }
         guard brew.grind.value == nil else { return }
 
+        // The recipe names a setting on a grinder in the kit: brewed as written.
+        if let grind = recipe?.grind, grind.value != nil,
+           let grinder = grind.grinderId, setup.equipment(id: grinder) != nil {
+            brew.grind = grind
+            return
+        }
+
         if let last = card.brews.first(where: {
             $0.id != brew.id && $0.method == brew.method && $0.grind.value != nil
         }) {
@@ -257,7 +264,13 @@ enum BrewPrefill {
         if brew.captureSource == nil { brew.captureSource = .prefilled }
     }
 
-    private static func fillFilter(_ brew: inout Brew, setup: SetupStore) {
+    private static func fillFilter(_ brew: inout Brew, setup: SetupStore, replacing: Bool) {
+        if let current = brew.filterStockId.flatMap({ setup.filterStock(id: $0) }),
+           replacing, let brewer = BrewKit.activeBrewer(on: brew, in: setup),
+           !FilterFit.compatible(current, with: brewer) {
+            // The paper follows the dripper, not the recipe or the last brew.
+            brew.filterStockId = nil
+        }
         guard brew.filterStockId == nil else { return }
         let active = BrewKit.activeBrewer(on: brew, in: setup)
         let tab = BrewKit.tab(for: brew.method, brewer: active)

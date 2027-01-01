@@ -266,7 +266,7 @@ struct RecipeTests {
             "grindMicronsHigh", "steps", "source", "evidence", "attribution",
             "sourceURL", "notes", "cardID", "brewID", "referenceID",
             "profileTags", "authorGrinder", "rinseMassOverride", "splitCountsBloom",
-            "createdAt", "updatedAt",
+            "createdAt", "updatedAt", "brewerType", "grind",
         ]
         let actual = Set(Mirror(reflecting: fullRecipe()).children.compactMap(\.label))
         #expect(actual.subtracting(mapped).isEmpty, "unmapped Recipe properties")

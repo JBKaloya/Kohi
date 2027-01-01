@@ -225,6 +225,8 @@ struct RecipeDetailSheet: View {
             card: picked,
             recipe: recipe ?? RecipePage.brewed(self.recipe),
             size: scaled?.isScaled == true ? scaled?.size : nil,
+            // The recipe is chosen: what is left to say is How much?.
+            start: .dial,
             setup: setup
         )
     }
@@ -347,7 +349,7 @@ struct RecipeDetailSheet: View {
     }
 
     private var parameterRows: [ParameterRow] {
-        var rows = [ParameterRow(label: "Method", value: shown.method.label)]
+        var rows = [ParameterRow(label: "Method", value: shown.brewerType?.label ?? shown.method.label)]
         if let dose = shown.dose {
             rows.append(ParameterRow(label: Copy.coffeeDose, value: "\(GrindRange.number(dose)) g"))
         }

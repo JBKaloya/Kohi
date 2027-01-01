@@ -6,22 +6,41 @@ nonisolated enum RecipeCreation {
     static let blankDose: Double = 15
     static let blankRatio: Double = 15
 
-    /// A draft started from today's numbers on the brew journey.
-    static func draft(from brew: Brew, family: BrewerFamily, card: CoffeeCard?, roastLevel: RoastLevel?) -> Recipe {
-        let recipe = Recipe(
+    /// A draft started from today's numbers on the brew journey. What today
+    /// does not say yet comes from the last brew: its dripper, dose and ratio.
+    static func draft(
+        from brew: Brew,
+        last: Brew? = nil,
+        family: BrewerFamily,
+        type: BrewerType? = nil,
+        grinder: Equipment? = nil,
+        card: CoffeeCard?,
+        roastLevel: RoastLevel?
+    ) -> Recipe {
+        let type = type ?? (family == .batch ? .batch : nil)
+        let method = type?.method ?? brew.method ?? last?.method ?? .v60
+        let known = brew.dose == nil && last?.method == method ? last : nil
+        let dose = brew.dose ?? known?.dose ?? blankDose
+        let isEspresso = method == .espresso
+        var recipe = Recipe(
             name: Recipe.expressTitle(family: family, card: card),
-            method: brew.method ?? .v60,
-            dose: brew.dose,
-            water: brew.water,
-            beverage: brew.beverage,
-            temperature: brew.temperature,
+            method: method,
+            dose: dose,
+            water: isEspresso ? nil : brew.water ?? known?.water ?? RecipeScaling.roundHalf(dose * blankRatio),
+            beverage: isEspresso ? brew.beverage ?? known?.beverage ?? dose * 2 : brew.beverage,
+            temperature: brew.temperature ?? known?.temperature,
             seconds: brew.seconds,
             grindLabel: brew.grind.display(),
             source: .mine,
             evidence: .unverified,
-            cardID: card?.id
+            cardID: card?.id,
+            brewerType: type
         )
-        return DefaultSequence.filling(recipe, roastLevel: roastLevel)
+        let grind = brew.grind.value == nil ? known?.grind ?? brew.grind : brew.grind
+        if let grinder, grind.grinderId == nil || grind.grinderId == grinder.id {
+            recipe = RecipeGrind.setting(grind.value, on: grinder, in: recipe)
+        }
+        return DefaultSequence.filling(recipe, type: type, roastLevel: roastLevel).timedBySteps()
     }
 
     /// A draft with nothing behind it, from Recipes.
@@ -34,7 +53,7 @@ nonisolated enum RecipeCreation {
             source: .mine,
             evidence: .unverified
         )
-        return DefaultSequence.filling(recipe)
+        return DefaultSequence.filling(recipe).timedBySteps()
     }
 
     /// Save as recipe after a Live brew: what was heard, as written.
@@ -55,7 +74,8 @@ nonisolated enum RecipeCreation {
             evidence: .unverified,
             cardID: card?.id,
             brewID: brew.id,
-            splitCountsBloom: countsBloom ? nil : false
+            splitCountsBloom: countsBloom ? nil : false,
+            grind: brew.grind.isEmpty ? nil : brew.grind
         )
     }
 
@@ -95,7 +115,9 @@ nonisolated enum RecipeCreation {
             profileTags: recipe.profileTags,
             authorGrinder: recipe.authorGrinder,
             rinseMassOverride: recipe.rinseMassOverride,
-            splitCountsBloom: recipe.splitCountsBloom
+            splitCountsBloom: recipe.splitCountsBloom,
+            brewerType: recipe.brewerType,
+            grind: recipe.grind
         )
     }
 
@@ -108,16 +130,7 @@ nonisolated enum RecipeCreation {
 
     /// The method changed on a draft: steps nobody touched follow it.
     static func switching(_ draft: Recipe, to method: BrewMethod) -> Recipe {
-        var next = draft
-        next.method = method
-        if method == .espresso, next.beverage == nil {
-            next.beverage = (next.dose ?? blankDose) * 2
-        }
-        if method != .espresso, next.water == nil {
-            next.water = (next.dose ?? blankDose) * blankRatio
-        }
-        guard draft.steps.allSatisfy(\.derived) else { return next }
-        next.steps = []
-        return DefaultSequence.filling(next)
+        var memory = MethodMemory()
+        return memory.switching(draft, to: DefaultSequence.type(for: method))
     }
 }

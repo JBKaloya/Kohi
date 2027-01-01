@@ -41,7 +41,7 @@ struct RecipePickerList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 30) {
             if shows(.mine), !recipes.recipes.isEmpty || onCreate != nil {
-                section(.mine, recipes: filtered(recipes.recipes), onCreate: onCreate)
+                section(.mine, recipes: filtered(recipes.recipes).sorted { $0.createdAt > $1.createdAt }, onCreate: onCreate)
             }
             if shows(.pros) {
                 section(.pros, recipes: dedupedReferences)

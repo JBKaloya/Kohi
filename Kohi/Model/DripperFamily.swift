@@ -28,6 +28,16 @@ nonisolated enum DripperFamily: String, Codable, CaseIterable, Identifiable, Sen
         }
     }
 
+    /// The three shelves of the picker. What is neither a cone nor a flat
+    /// bed is Special: UFO, immersion, no bypass, cloth.
+    var group: String {
+        switch self {
+        case .cone, .coneDeep: "Cone"
+        case .flat, .flatNobypass: "Flat"
+        case .flatCone, .hybrid, .noBypass, .immersion, .cloth, .other, .accessory: "Special"
+        }
+    }
+
     var brewerType: BrewerType {
         switch self {
         case .cone, .coneDeep: .v60

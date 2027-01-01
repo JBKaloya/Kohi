@@ -12,6 +12,8 @@ struct BrewDialView: View {
     @Environment(SetupStore.self) private var setup
     @State private var lift: CGFloat = 0
     @State private var resizeTask: Task<Void, Never>?
+    @State private var editing: Recipe?
+    @Environment(\.appEnvironment) private var appEnvironment
 
     var body: some View {
         ZStack {
@@ -53,6 +55,7 @@ struct BrewDialView: View {
                 }
                 KitSummaryRow(session: session)
                 parameters
+                if !session.isLive { stepsSummary }
                 if !session.logsElsewhere {
                     Text(Copy.logWithoutTimerHint)
                         .font(Typography.tag)
@@ -66,6 +69,13 @@ struct BrewDialView: View {
             BrewPrefill.ensureMatchingBrewer(on: &session.brew, setup: setup)
         }
         .onDisappear { resizeTask?.cancel() }
+        .sheet(item: $editing) { recipe in
+            StepBuilderSheet(draft: recipe) { edited in
+                session.applyForThisBrew(edited)
+                editing = nil
+            }
+            .appEnvironment(appEnvironment)
+        }
         }
     }
 
@@ -156,6 +166,51 @@ struct BrewDialView: View {
         return session.brew.method?.label
     }
 
+    /// What the timer will run, before it runs. A touch opens the editor for
+    /// this brew only.
+    @ViewBuilder
+    private var stepsSummary: some View {
+        let recipe = session.timerRecipe(in: setup)
+        if !recipe.steps.isEmpty {
+            Button {
+                resizeNow()
+                editing = session.timerRecipe(in: setup)
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(StepsSummary.headline(recipe)).catalogueLabel()
+                        Spacer()
+                        Text(Copy.adjustSteps).catalogueLabel()
+                    }
+                    .frame(minHeight: 34)
+                    ForEach(StepsSummary.lines(recipe)) { line in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(line.time)
+                                .font(Typography.tag)
+                                .foregroundStyle(Palette.inkMuted)
+                                .monospacedDigit()
+                                .frame(width: 44, alignment: .leading)
+                            Text(line.title)
+                                .font(Typography.value)
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            if let grams = line.grams {
+                                Text(grams)
+                                    .font(Typography.value)
+                                    .foregroundStyle(Palette.ink)
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Edits the steps for this brew only")
+        }
+    }
+
     private var parameters: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let note = scaleNote {
@@ -181,7 +236,6 @@ struct BrewDialView: View {
                 value: doseBinding,
                 range: .dose,
                 unit: "g",
-                placeholder: Placeholders.text(.brewDose),
                 presence: .useful,
                 hint: session.nominalRecipe?.dose.map { "Recipe \(GrindRange.number($0)) g" },
                 style: .brew
@@ -194,9 +248,6 @@ struct BrewDialView: View {
                 value: waterBinding,
                 range: session.brew.method == .espresso ? .beverage : .water,
                 unit: "g",
-                placeholder: session.brew.method == .espresso
-                    ? Placeholders.text(.brewBeverage)
-                    : Placeholders.text(.brewWater),
                 presence: .useful,
                 style: .brew
             )

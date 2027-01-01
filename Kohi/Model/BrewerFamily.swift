@@ -184,7 +184,7 @@ nonisolated extension Equipment {
         if !acceptsFilterShapes.isEmpty { return acceptsFilterShapes }
         return FilterShape.kit(
             from: filterShape ?? filters.first?.shape,
-            model: model
+            model: "\(brand) \(model)"
         ).shapes
     }
 
@@ -192,7 +192,7 @@ nonisolated extension Equipment {
         if let size, !size.isEmpty { return size }
         return FilterShape.kit(
             from: filterShape ?? filters.first?.shape,
-            model: model
+            model: "\(brand) \(model)"
         ).size
     }
 

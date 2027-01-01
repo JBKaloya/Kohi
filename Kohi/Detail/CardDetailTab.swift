@@ -1,8 +1,9 @@
 import Foundation
 
-/// The two halves of a card: what the coffee is, and what you made of it.
+/// The parts of a card: what the coffee is, how to make it, what you made of it.
 enum CardDetailTab: String, CaseIterable, Identifiable, Sendable {
     case coffee
+    case recipes
     case brews
 
     var id: String { rawValue }
@@ -11,6 +12,7 @@ enum CardDetailTab: String, CaseIterable, Identifiable, Sendable {
     func label(brewCount: Int) -> String {
         switch self {
         case .coffee: Copy.coffee
+        case .recipes: Copy.recipesTab
         case .brews: brewCount > 0 ? "\(Copy.brews) \(brewCount)" : Copy.brews
         }
     }
@@ -28,6 +30,8 @@ enum CardDetailSection: Hashable, Sendable {
     case attachments
     case personalNote
     case actions
+    // Recipes
+    case recipeList
     // Brews
     case brewAgain
     case profile
@@ -62,6 +66,8 @@ enum CardDetailSections {
             if !card.attachments.isEmpty || flags.isIngestingAttachment { sections.append(.attachments) }
             if !card.personalNotes.trimmingCharacters(in: .whitespaces).isEmpty { sections.append(.personalNote) }
             sections.append(.actions)
+        case .recipes:
+            sections.append(.recipeList)
         case .brews:
             let hasBrews = !card.brews.isEmpty || !card.homeNotes.isEmpty
             if !card.brews.isEmpty { sections.append(.brewAgain) }

@@ -27,6 +27,13 @@ struct BrewStartView: View {
                     }
                 }
                 choice(
+                    systemName: "plus",
+                    title: Copy.newRecipe,
+                    detail: Copy.newRecipeDetail
+                ) {
+                    session.openCreation()
+                }
+                choice(
                     systemName: "list.bullet",
                     title: Copy.choosePreviousBrew,
                     detail: "This coffee"

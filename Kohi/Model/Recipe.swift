@@ -262,6 +262,12 @@ nonisolated struct Recipe: Identifiable, Codable, Hashable, Sendable {
     /// Whether the bloom is the first of the parts the water splits into.
     /// Nil reads as counted, which is how every recipe before this read.
     var splitCountsBloom: Bool?
+    /// The dripper it is written for. The method follows from it; nil reads
+    /// as the method alone, which is every recipe before this.
+    var brewerType: BrewerType?
+    /// The grind as a number on a grinder of the kit. `grindLabel` keeps the
+    /// same thing in words for the builds that only read words.
+    var grind: GrindSetting?
 
     var createdAt: Date
     var updatedAt: Date
@@ -292,6 +298,8 @@ nonisolated struct Recipe: Identifiable, Codable, Hashable, Sendable {
         authorGrinder: String? = nil,
         rinseMassOverride: Double? = nil,
         splitCountsBloom: Bool? = nil,
+        brewerType: BrewerType? = nil,
+        grind: GrindSetting? = nil,
         createdAt: Date = .now,
         updatedAt: Date = .now
     ) {
@@ -320,11 +328,20 @@ nonisolated struct Recipe: Identifiable, Codable, Hashable, Sendable {
         self.authorGrinder = authorGrinder
         self.rinseMassOverride = rinseMassOverride
         self.splitCountsBloom = splitCountsBloom
+        self.brewerType = brewerType
+        self.grind = grind
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
     // MARK: - Computed
+
+    /// The grind as a setting: the number on its grinder, else what the
+    /// words say.
+    var grindSetting: GrindSetting {
+        if let grind, !grind.isEmpty { return grind }
+        return GrindSetting(raw: grindLabel)
+    }
 
     /// "1:16.7". Water for infusion, beverage for espresso.
     var ratio: String? {
@@ -398,7 +415,7 @@ nonisolated struct Recipe: Identifiable, Codable, Hashable, Sendable {
             water: source.water,
             beverage: source.beverage,
             seconds: source.seconds,
-            grind: GrindSetting(raw: source.grindLabel),
+            grind: source.grindSetting,
             temperature: source.temperature,
             recipeID: link.recipeID,
             recipeRef: link.recipeRef,
@@ -456,7 +473,9 @@ nonisolated struct Recipe: Identifiable, Codable, Hashable, Sendable {
             steps: snapshot.steps,
             source: snapshot.source,
             attribution: snapshot.attribution,
-            referenceID: snapshot.referenceID
+            referenceID: snapshot.referenceID,
+            brewerType: snapshot.brewerType,
+            grind: snapshot.grind
         )
     }
 }
@@ -476,6 +495,8 @@ nonisolated struct RecipeSnapshot: Codable, Hashable, Sendable {
     var attribution: String
     var referenceID: String?
     var source: RecipeSource
+    var brewerType: BrewerType?
+    var grind: GrindSetting?
 
     init(from recipe: Recipe) {
         name = recipe.name
@@ -490,6 +511,8 @@ nonisolated struct RecipeSnapshot: Codable, Hashable, Sendable {
         attribution = recipe.attribution
         referenceID = recipe.referenceID
         source = recipe.source
+        brewerType = recipe.brewerType
+        grind = recipe.grind
     }
 }
 
@@ -521,6 +544,8 @@ nonisolated extension Recipe {
         authorGrinder = try c.decodeIfPresent(String.self, forKey: .authorGrinder)
         rinseMassOverride = try c.decodeIfPresent(Double.self, forKey: .rinseMassOverride)
         splitCountsBloom = try c.decodeIfPresent(Bool.self, forKey: .splitCountsBloom)
+        brewerType = (try? c.decodeIfPresent(BrewerType.self, forKey: .brewerType)) ?? nil
+        grind = (try? c.decodeIfPresent(GrindSetting.self, forKey: .grind)) ?? nil
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? .now
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .now
     }

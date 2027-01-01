@@ -38,6 +38,9 @@ struct CardDetailView: View {
     @State private var rereadNote: String?
     @State private var takeTrigger = 0
     @State private var openedRecipe: Recipe?
+    /// A recipe of the Recipes tab, opened as it is kept.
+    @State private var openedOwn: Recipe?
+    @State private var isCreatingRecipe = false
     @State private var showOriginal = false
     @State private var brewToCompare: Brew?
     @State private var isAsking = false
@@ -124,7 +127,7 @@ struct CardDetailView: View {
 
     /// Opens the one brew journey, filled in from a recipe.
     private func use(_ recipe: Recipe, size: RecipeSize? = nil) {
-        openFlow(recipe: recipe, size: size)
+        openFlow(recipe: recipe, size: size, start: .dial)
     }
 
     private func openFlow(
@@ -225,6 +228,32 @@ struct CardDetailView: View {
             )
     }
 
+    private var recipeList: some View {
+        CoffeeRecipesTab(
+            card: live,
+            onCreate: { isCreatingRecipe = true },
+            onOpen: { openedOwn = $0 },
+            onBrew: { openFlow(recipe: RecipePage.brewed($0), start: .dial) }
+        )
+    }
+
+    private var newRecipeDraft: Recipe {
+        let last = live.brews.first
+        let brewer = last.flatMap { BrewKit.activeBrewer(on: $0, in: setup) }
+            ?? setup.equipment.first { BrewKit.isCupboard($0.kind) && !$0.isDefaultFor.isEmpty }
+        let type = brewer.flatMap { BrewKit.inferredType(for: $0) }
+        let method = type?.method ?? last?.method ?? live.brewMethod ?? .v60
+        return RecipeCreation.draft(
+            from: Brew(method: method),
+            last: last,
+            family: type?.family ?? method.family,
+            type: type,
+            grinder: setup.preferredGrinder(for: method),
+            card: live,
+            roastLevel: live.roastLevel
+        )
+    }
+
     private var kitPrompt: some View {
         Button { showProfile = true } label: {
             Text("Set up your kit")
@@ -321,6 +350,7 @@ struct CardDetailView: View {
         case .caption: CaptionBlock(card: live, placeTag: placeTag)
         case .originals: originalSection
         case .recipes: recipesBlock
+        case .recipeList: recipeList
         case .kitPrompt: kitPrompt
         case .attachments: attachmentSection
         case .personalNote: personal
@@ -480,6 +510,39 @@ struct CardDetailView: View {
                 forYourGrinder: forYourGrinder,
                 card: live,
                 onUse: { use($0, size: $1) }
+            )
+            .appEnvironment(appEnvironment)
+        }
+        .sheet(item: $openedOwn) { recipe in
+            RecipeDetailSheet(
+                recipe: recipe,
+                card: live,
+                onDelete: { recipes.delete(recipe) }
+            )
+            .appEnvironment(appEnvironment)
+        }
+        .sheet(isPresented: $isCreatingRecipe) {
+            StepBuilderSheet.creation(
+                draft: newRecipeDraft,
+                onBrewOnce: { recipe in
+                    var once = recipe
+                    once.source = .express
+                    isCreatingRecipe = false
+                    // One presentation at a time: the sheet goes first.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(450))
+                        openFlow(start: .scope)
+                        flow?.applyOnce(recipe: once, setup: setup)
+                        flow?.goToDial()
+                    }
+                },
+                onSave: { recipe in
+                    var mine = recipe
+                    mine.source = .mine
+                    mine.cardID = live.id
+                    recipes.add(mine)
+                    isCreatingRecipe = false
+                }
             )
             .appEnvironment(appEnvironment)
         }

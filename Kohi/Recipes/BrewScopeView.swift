@@ -108,6 +108,7 @@ struct BrewScopeView: View {
                 onBrewOnce: { recipe in
                     session.applyOnce(recipe: recipe, setup: setup)
                     showCreation = false
+                    session.goToDial()
                 },
                 onSave: { recipe in
                     keepInMine(recipe)
@@ -167,9 +168,19 @@ struct BrewScopeView: View {
 
     /// A recipe of yours, started from today's numbers. Kept in Mine.
     private var newRecipeDraft: Recipe {
-        RecipeCreation.draft(
+        let last = session.card.brews.first
+        let family = session.tab(in: setup)
+        let brewer = BrewKit.activeBrewer(on: session.brew, in: setup)
+            ?? last.flatMap { BrewKit.activeBrewer(on: $0, in: setup) }
+        let type = brewer
+            .flatMap { BrewKit.family(of: $0) == family ? BrewKit.inferredType(for: $0) : nil }
+        let method = type?.method ?? session.brew.method
+        return RecipeCreation.draft(
             from: session.brew,
-            family: session.tab(in: setup),
+            last: last,
+            family: family,
+            type: type,
+            grinder: setup.preferredGrinder(for: method),
             card: session.hasCard ? session.card : nil,
             roastLevel: session.card.roastLevel
         )

@@ -310,16 +310,14 @@ struct RecipesScreen: View {
     // MARK: - Mine
 
     private var filteredMine: [Recipe] {
-        recipes.recipes.filter { currentFilter.matches($0, origin: .mine) }
+        recipes.recipes
+            .filter { currentFilter.matches($0, origin: .mine) }
+            .sorted { $0.createdAt > $1.createdAt }
     }
 
     @ViewBuilder
     private var mineContent: some View {
         NewRecipeRow { isNewRecipe = true }
-        if suggestionHome == .mine {
-            suggestionBlock
-                .padding(.vertical, 22)
-        }
         if filteredMine.isEmpty {
             Text("Save a brew as a recipe to keep it here")
                 .font(Typography.tag)
@@ -329,6 +327,11 @@ struct RecipesScreen: View {
             ForEach(filteredMine) { recipe in
                 mineRow(recipe)
             }
+        }
+        // What you saved comes before what Kohi thinks of.
+        if suggestionHome == .mine {
+            suggestionBlock
+                .padding(.vertical, 22)
         }
 
         insightsSection
@@ -352,19 +355,18 @@ struct RecipesScreen: View {
                 isMine: true
             )
         }
-        // Edit and Delete via swipe — discoverable without opening the detail.
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
-                recipes.delete(recipe)
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
+        // A swipe needs a List, and this page is not one: it did nothing.
+        .contextMenu {
             Button {
                 editingRecipe = recipe
             } label: {
                 Label("Edit", systemImage: "pencil")
             }
-            .tint(Palette.ink)
+            Button(role: .destructive) {
+                recipes.delete(recipe)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
         }
     }
 

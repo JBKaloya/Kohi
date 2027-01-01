@@ -233,6 +233,21 @@ final class BrewSession: Identifiable {
         openingPlan = RecipeUpdateOffer.Plan(brew: brew)
     }
 
+    /// Steps corrected before the pour, for this brew only. The recipe it
+    /// came from is not touched: It's done asks whether it takes them.
+    func applyForThisBrew(_ edited: Recipe) {
+        let edited = edited.timedBySteps()
+        recipe = edited
+        nominalRecipe = edited
+        brew.dose = edited.dose
+        brew.water = edited.water
+        brew.beverage = edited.beverage
+        if let temperature = edited.temperature { brew.temperature = temperature }
+        brew.recipeSnapshot = edited.brewLink().snapshot
+        brew.steps = []
+        brew.captureSource = .typed
+    }
+
     /// The liquid total of the recipe as chosen, before any resizing.
     var nominalRecipeLiquid: Double? {
         nominalRecipe.flatMap { RecipeScaling.liquid(of: $0) }
@@ -386,6 +401,8 @@ final class BrewSession: Identifiable {
             updated.grindLabel = saved.grindLabel
             updated.steps = saved.steps
             updated.splitCountsBloom = saved.splitCountsBloom
+            updated.brewerType = saved.brewerType
+            updated.grind = saved.grind
             updated.source = saved.source
             updated.evidence = saved.evidence
             store.update(updated)
@@ -405,7 +422,9 @@ final class BrewSession: Identifiable {
                 steps: saved.steps,
                 source: .express,
                 evidence: .unverified,
-                splitCountsBloom: saved.splitCountsBloom
+                splitCountsBloom: saved.splitCountsBloom,
+                brewerType: saved.brewerType,
+                grind: saved.grind
             )
             store.add(copy)
             saved = copy

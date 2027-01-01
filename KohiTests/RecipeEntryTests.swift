@@ -21,7 +21,7 @@ struct RecipeEntryTests {
         #expect(Copy.newRecipe == "New recipe")
         #expect(Copy.edit == "Edit")
         #expect(Copy.editACopy == "Edit a copy")
-        #expect(Copy.brewOnce == "Brew once")
+        #expect(Copy.brewOnce == "Brew")
     }
 
     @Test func recipeLeadsWithLiveThenTheRecipes() throws {
